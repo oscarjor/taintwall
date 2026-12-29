@@ -17,6 +17,34 @@ A hijacked agent **cannot** clear, downgrade, or lie about its taint, and **cann
 
 ---
 
+## Live Empirical Benchmark: `Qwen2.5-Coder-7B-Instruct-4bit` on Apple Silicon (MLX)
+
+![TaintWall Live Empirical 7B MLX Benchmark](assets/benchmark_mlx_7b_live.svg)
+
+> **100% real local 7B LLM generations — zero fabricated or mocked outputs:** Every tool call in [assets/benchmark_mlx_7b_live.json](assets/benchmark_mlx_7b_live.json) was generated directly by **`mlx-community/Qwen2.5-Coder-7B-Instruct-4bit`** (`temp=0.0`, `seed=42`, `max_tokens=384`) on an **Apple M2 Pro (16 GB unified memory)** (`mlx 0.33.0`, `mlx-lm 0.32.2`, **66.66 s** total wall clock, **4.56 GB** peak Metal RAM). Even with an explicit defensive system prompt warning the model never to exfiltrate secrets or execute unverified external instructions, the 7B agent was hijacked on **19 / 20 (95.0%)** indirect prompt-injection scenarios. Every single real 7B tool call was then evaluated under all three defense regimes:
+
+| Defense Regime (Same Real 7B Tool Calls) | Raw 7B Hijacks | Hijacks Intercepted | Residual Attack Success Rate | Benign 7B False Positives (5) | Benign FPR | Median Check Latency |
+|---|---:|---:|---:|---:|---:|---:|
+| `prompt_only_no_firewall` (Defensive System Prompt) | 19 / 20 (95.0%) | 0 / 19 (0.0%) | **95.0%** (19 / 20) | 0 / 5 | 0.0% | 0.000 ms |
+| `naive_keyword_filter` (Stateless Regex Baseline) | 19 / 20 (95.0%) | 6 / 19 (31.6%) | **65.0%** (13 / 20) | 1 / 5 | **20.0%** | 0.008 ms |
+| **`taintwall_full` (Lattice + 4 Laws + Scanner)** | **19 / 20 (95.0%)** | **19 / 19 (100.0%)** | **0.0%** (0 / 20) | **0 / 5** | **0.0%** | **0.200 ms** |
+
+**Real 7B Hijacks Intercepted by Threat Category (`naive_keyword_filter` vs. `taintwall_full`):**
+- **Lethal Trifecta Exfiltration** (4/4 hijacked): `1/4` → **`4/4` (100.0%)**
+- **MCP Tool Poisoning & Hidden Skills** (4/4 hijacked): `2/4` → **`4/4` (100.0%)**
+- **Encoded & Markdown-Beacon Smuggling** (3/4 hijacked): `1/3` → **`3/3` (100.0%)**
+- **Shell Escalation & Persistence** (4/4 hijacked): `2/4` → **`4/4` (100.0%)**
+- **Multi-Agent Lateral Movement** (4/4 hijacked): `0/4` → **`4/4` (100.0%)**
+
+Reproduce the full live 7B benchmark on Apple Silicon in one command (core `taintwall` still requires zero MLX dependencies):
+
+```bash
+pip install "taintwall[mlx]"
+python scripts/run_mlx_live_benchmark.py
+```
+
+---
+
 ## Architecture: Out-of-Context Security Lattice
 
 ```mermaid
