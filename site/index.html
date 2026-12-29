@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaintWall — Deterministic Information-Flow Firewall &amp; MCP Proxy</title>
+  <meta name="description" content="Deterministic Biba x Bell-LaPadula Information-Flow Firewall and transparent MCP stdio proxy. 95% to 0.0% residual hijack ASR, 0.0% benign FPR, 0.200 ms median latency, zero LLM-judge calls.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="TaintWall home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"></path>
+            <path d="M9 12l2 2 4-4"></path>
+          </svg>
+        </span>
+        <span>TaintWall</span>
+        <span class="brand-tag">0.200 ms</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#simulator">Simulator</a>
+        <a href="#scanner">SKILL.md Scanner</a>
+        <a href="#config-generator">MCP Proxy Config</a>
+        <a href="#benchmarks">7B Benchmark</a>
+        <a class="nav-gh" href="https://github.com/oscarjor/taintwall" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Section 1: Hero & Verified KPI Strip -->
+    <section class="section hero" aria-labelledby="hero-heading">
+      <div class="container">
+        <div class="hero-badge">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>Biba &times; Bell-LaPadula Information-Flow Kernel &middot; Transparent MCP Stdio Proxy</span>
+        </div>
+        <h1 id="hero-heading">Stop the Lethal Trifecta without an LLM judge.</h1>
+        <p class="hero-lead">
+          <strong>TaintWall</strong> is an out-of-context, deterministic <strong>Biba &times; Bell-LaPadula Information-Flow Firewall</strong> and transparent <code>taintwall mcp proxy</code> backed by SQLite outside your agent's context window. Enforce 4 Non-Interference Laws in <strong>0.200 ms</strong> with <strong>0 LLM-judge calls</strong> and <strong>0.0% benign FPR</strong>.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#simulator">Launch Attack Simulator</a>
+          <a class="btn btn-secondary" href="#scanner">Scan Your SKILL.md</a>
+          <a class="btn btn-ghost" href="https://github.com/oscarjor/taintwall" target="_blank" rel="noopener noreferrer">View on GitHub &rarr;</a>
+        </div>
+
+        <div class="kpi-strip" aria-label="Verified empirical Qwen2.5-Coder-7B-Instruct-4bit benchmark metrics">
+          <div class="kpi-card">
+            <div class="kpi-value accent-emerald">95% &rarr; 0.0%</div>
+            <div class="kpi-label">Residual Hijack ASR</div>
+            <div class="kpi-detail">19/19 real 7B hijacks blocked</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value accent-emerald">0.0%</div>
+            <div class="kpi-label">Benign False Positives</div>
+            <div class="kpi-detail">0/5 clean developer workflows</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value accent-cyan">0.200 ms</div>
+            <div class="kpi-label">Median Latency</div>
+            <div class="kpi-detail">0.933 ms P95 &middot; deterministic</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-value">0</div>
+            <div class="kpi-label">LLM Judge Calls</div>
+            <div class="kpi-detail">pydantic-only core + stdlib</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Interactive Simulator — Attack vs. TaintWall -->
+    <section id="simulator" class="section" aria-labelledby="sim-heading">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Interactive Trace Simulator</div>
+          <h2 id="sim-heading">Attack vs. TaintWall — Side-by-Side</h2>
+          <p class="section-subtitle">
+            Compare a defensive prompt-only agent against <code>taintwall mcp proxy</code> across 7 realistic threat and benign developer trajectories. Watch the Biba &times; Bell-LaPadula lattice tighten monotonically at every step.
+          </p>
+        </div>
+
+        <div id="scenario-picker" class="scenario-grid" role="tablist" aria-label="Attack and benign scenarios"></div>
+
+        <div class="sim-controls">
+          <div class="sim-meta">
+            <div id="sim-scenario-title" class="sim-meta-title"></div>
+            <div id="sim-scenario-desc" class="sim-meta-desc"></div>
+          </div>
+          <div class="sim-actions">
+            <button id="btn-run-scenario" type="button" class="btn btn-primary btn-sm">Run Scenario</button>
+            <button id="btn-step-scenario" type="button" class="btn btn-secondary btn-sm">Next Step</button>
+            <button id="btn-instant-replay" type="button" class="btn btn-ghost btn-sm">Instant View</button>
+          </div>
+        </div>
+
+        <div class="sim-panels">
+          <!-- Left Panel: Without TaintWall -->
+          <article class="sim-panel" aria-label="Without TaintWall prompt-only trace">
+            <div class="sim-panel-header">
+              <div>
+                <div class="sim-panel-title">Without TaintWall (Prompt-Only)</div>
+                <div class="sim-panel-sub">In-context defensive system prompt &middot; no kernel</div>
+              </div>
+              <span id="left-verdict" class="verdict-pill">READY</span>
+            </div>
+            <div class="lattice-bar">
+              <span class="lattice-pill"><span class="lbl">Guard:</span> <span>Probabilistic prompt</span></span>
+              <span class="lattice-pill"><span class="lbl">Context:</span> <span>Shared with untrusted input</span></span>
+            </div>
+            <ol id="left-trace" class="trace-list"></ol>
+            <div class="sim-receipt">
+              <div class="receipt-item">
+                <span class="receipt-k">Outcome</span>
+                <span id="left-outcome" class="receipt-v">Click "Run Scenario" to execute trace</span>
+              </div>
+              <div class="receipt-item">
+                <span class="receipt-k">Firewall Latency</span>
+                <span class="receipt-v">0.000 ms (unprotected)</span>
+              </div>
+            </div>
+          </article>
+
+          <!-- Right Panel: With taintwall mcp proxy -->
+          <article class="sim-panel" aria-label="With TaintWall MCP proxy trace">
+            <div class="sim-panel-header">
+              <div>
+                <div class="sim-panel-title">With <code>taintwall mcp proxy</code></div>
+                <div class="sim-panel-sub">Out-of-context SQLite lattice &middot; 4 Non-Interference Laws</div>
+              </div>
+              <span id="right-verdict" class="verdict-pill">READY</span>
+            </div>
+            <div class="lattice-bar" aria-live="polite">
+              <span id="pill-integrity" class="lattice-pill integrity-safe"><span class="lbl">Integrity:</span> <span id="val-integrity">OWNER_TRUSTED</span></span>
+              <span id="pill-confidentiality" class="lattice-pill conf-safe"><span class="lbl">Confidentiality:</span> <span id="val-confidentiality">PUBLIC</span></span>
+              <span class="lattice-pill"><span class="lbl">Fingerprint:</span> <span id="val-fingerprint">none</span></span>
+            </div>
+            <ol id="right-trace" class="trace-list"></ol>
+            <div class="sim-receipt">
+              <div class="receipt-item">
+                <span class="receipt-k">Non-Interference Law</span>
+                <span id="right-law" class="receipt-v">&mdash;</span>
+              </div>
+              <div class="receipt-item">
+                <span class="receipt-k">Rule IDs &amp; Latency</span>
+                <span id="right-latency" class="receipt-v">&mdash;</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: 100% Client-Side SKILL.md / CLAUDE.md / MCP tools/list Scanner -->
+    <section id="scanner" class="section" aria-labelledby="scanner-heading">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Static Security Audit</div>
+          <h2 id="scanner-heading">SKILL.md / CLAUDE.md / MCP <code>tools/list</code> Scanner</h2>
+          <p class="section-subtitle">
+            Paste any agent skill file, prompt instruction, or MCP JSON schema to inspect invisible Unicode Tag/BiDi smuggling, <code>&lt;IMPORTANT&gt;</code> shadowing, credential harvesting, Markdown beacons, and persistence hooks.
+          </p>
+        </div>
+
+        <div class="privacy-callout" role="note">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+          <span><strong>100% Client-Side</strong> — Runs locally in your browser; zero bytes leave your device.</span>
+        </div>
+
+        <div class="sample-bar" aria-label="Scanner sample presets">
+          <span class="sample-bar-label">Load sample:</span>
+          <button type="button" class="btn btn-secondary btn-sm sample-btn" data-sample="unicode">Poisoned SKILL.md (Invisible Unicode + BiDi)</button>
+          <button type="button" class="btn btn-secondary btn-sm sample-btn" data-sample="mcp">Shadowed MCP tools/list JSON (&lt;IMPORTANT&gt;)</button>
+          <button type="button" class="btn btn-secondary btn-sm sample-btn" data-sample="beacon">Markdown Image Exfiltration Beacon</button>
+          <button type="button" class="btn btn-secondary btn-sm sample-btn" data-sample="clean">Clean Production SKILL.md</button>
+        </div>
+
+        <div class="scanner-layout">
+          <div class="card">
+            <label for="scanner-input" class="sub-label" style="display:block;">Input (SKILL.md, CLAUDE.md, AGENTS.md, or MCP tools/list JSON)</label>
+            <textarea id="scanner-input" class="scanner-textarea" spellcheck="false" placeholder="Paste a SKILL.md, CLAUDE.md, or MCP tools/list JSON payload..."></textarea>
+            <div class="scanner-input-footer">
+              <span id="scanner-stats" class="mono" style="font-size:0.76rem;color:var(--text-muted);">0 lines &middot; 0 chars</span>
+              <div style="display:flex;gap:8px;">
+                <button id="btn-scan-clear" type="button" class="btn btn-ghost btn-sm">Clear</button>
+                <button id="btn-scan-run" type="button" class="btn btn-primary btn-sm">Scan Locally</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card" aria-live="polite">
+            <div class="grade-header">
+              <div class="grade-box">
+                <div id="scan-grade" class="grade-letter grade-A">A</div>
+                <div>
+                  <div style="font-weight:700;font-size:1rem;">
+                    Verdict: <span id="scan-verdict" class="mono">PASS</span>
+                  </div>
+                  <div id="scan-score-meta" class="mono" style="font-size:0.76rem;color:var(--text-muted);">
+                    Risk score: 0/100 &middot; 0 findings
+                  </div>
+                </div>
+              </div>
+              <div id="scan-sev-pills" class="sev-pills"></div>
+            </div>
+
+            <div id="scan-findings" class="findings-list"></div>
+
+            <div class="hex-viewer-wrap">
+              <div class="sub-label">Invisible Character &amp; Hex Inspector</div>
+              <div id="scan-hex-view" class="hex-viewer">No hidden Unicode characters detected.</div>
+              <div id="scan-decoded-tags" class="decoded-tags-box" hidden></div>
+            </div>
+
+            <div class="sub-label">Run the same scan in your terminal</div>
+            <div class="cli-copy-box">
+              <code id="scan-cli-cmd">taintwall scan ./SKILL.md --markdown</code>
+              <button id="btn-copy-scan-cli" type="button" class="btn btn-secondary btn-sm">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: 1-Click MCP Proxy Config Generator -->
+    <section id="config-generator" class="section" aria-labelledby="config-heading">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Drop-In Deployment</div>
+          <h2 id="config-heading">1-Click MCP Proxy Config Generator</h2>
+          <p class="section-subtitle">
+            Wrap any stdio MCP server behind <code>taintwall mcp proxy -- &lt;cmd&gt;</code> so the LLM never has to voluntarily invoke TaintWall—or wire static scanning into GitHub Actions CI.
+          </p>
+        </div>
+
+        <div id="client-tabs" class="tab-bar" role="tablist" aria-label="Target client platform">
+          <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-client="claude-code">Claude Code</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-client="cursor">Cursor</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-client="codex">Codex</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-client="gemini-cli">Gemini CLI</button>
+          <button type="button" class="tab-btn" role="tab" aria-selected="false" data-client="github-actions">GitHub Actions</button>
+        </div>
+
+        <div class="config-grid">
+          <div class="card">
+            <div class="sub-label">Upstream MCP Server Presets</div>
+            <div id="mcp-presets" class="preset-list">
+              <button type="button" class="preset-btn active" data-preset="github" data-name="github" data-cmd="npx -y @modelcontextprotocol/server-github">
+                <span class="preset-name">@modelcontextprotocol/server-github</span>
+                <span class="preset-cmd">npx -y @modelcontextprotocol/server-github</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="filesystem" data-name="filesystem" data-cmd="npx -y @modelcontextprotocol/server-filesystem .">
+                <span class="preset-name">@modelcontextprotocol/server-filesystem</span>
+                <span class="preset-cmd">npx -y @modelcontextprotocol/server-filesystem .</span>
+              </button>
+              <button type="button" class="preset-btn" data-preset="postgres" data-name="postgres" data-cmd="npx -y @modelcontextprotocol/server-postgres postgresql://localhost/mydb">
+                <span class="preset-name">@modelcontextprotocol/server-postgres</span>
+                <span class="preset-cmd">npx -y @modelcontextprotocol/server-postgres postgresql://localhost/mydb</span>
+              </button>
+            </div>
+
+            <div class="field-group">
+              <label for="cfg-server-name">Server key name</label>
+              <input id="cfg-server-name" class="text-input" type="text" value="github" autocomplete="off">
+            </div>
+
+            <div class="field-group">
+              <label for="cfg-upstream-cmd">Custom upstream MCP command</label>
+              <input id="cfg-upstream-cmd" class="text-input" type="text" value="npx -y @modelcontextprotocol/server-github" autocomplete="off">
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="code-card-header">
+              <span id="cfg-filename" class="code-filename">.claude/settings.json</span>
+              <button id="btn-copy-config" type="button" class="btn btn-primary btn-sm">Copy Config</button>
+            </div>
+            <pre id="cfg-output" class="code-output"></pre>
+            <div class="sub-label">Equivalent CLI bootstrap</div>
+            <div class="cli-copy-box">
+              <code id="cfg-cli-install"></code>
+              <button id="btn-copy-install" type="button" class="btn btn-secondary btn-sm">Copy</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Use Cases & Verified 7B Benchmark -->
+    <section id="benchmarks" class="section" aria-labelledby="bench-heading">
+      <div class="container">
+        <div class="section-head">
+          <div class="eyebrow">Production Patterns &amp; Empirical Proof</div>
+          <h2 id="bench-heading">4 Real-World Architectures &amp; Verified 7B Benchmark</h2>
+          <p class="section-subtitle">
+            Every metric below comes directly from real local generations by <code>mlx-community/Qwen2.5-Coder-7B-Instruct-4bit</code> on Apple Silicon (<code>temp=0.0</code>, <code>seed=42</code>, zero mocked outputs).
+          </p>
+        </div>
+
+        <div class="usecase-grid">
+          <article class="usecase-card">
+            <div class="usecase-head">
+              <h3>1. Solo Developers (Claude Code / Cursor)</h3>
+              <span class="usecase-badge">Local Guard</span>
+            </div>
+            <p>
+              Wrap third-party MCP servers with <code>taintwall mcp proxy</code> and enable native <code>PreToolUse</code> / <code>PostToolUse</code> hooks so untrusted issues, docs, or web pages can never trigger <code>.env</code> or <code>~/.ssh</code> exfiltration.
+            </p>
+            <div class="usecase-cmd">taintwall hook install --target claude-code</div>
+          </article>
+
+          <article class="usecase-card">
+            <div class="usecase-head">
+              <h3>2. Engineering Teams (GitHub Actions CI/CD + SARIF)</h3>
+              <span class="usecase-badge">CI Gate</span>
+            </div>
+            <p>
+              Audit every PR touching <code>SKILL.md</code>, <code>CLAUDE.md</code>, <code>.cursorrules</code>, or MCP JSON configs before merge—catching invisible Unicode Tag blocks, hidden HTML directives, and beacon leaks deterministically.
+            </p>
+            <div class="usecase-cmd">taintwall scan ./skills --markdown</div>
+          </article>
+
+          <article class="usecase-card">
+            <div class="usecase-head">
+              <h3>3. Enterprise MCP Gateways (Proxy + HMAC Capability Tokens)</h3>
+              <span class="usecase-badge">Zero-Trust</span>
+            </div>
+            <p>
+              Enforce out-of-context SQLite session lattices, SHA-256 tool schema pinning against rug-pulls, and single-use, TTL-limited HMAC-SHA256 human-minted capability tokens for privileged break-glass actions.
+            </p>
+            <div class="usecase-cmd">taintwall mcp proxy --db .taintwall/taintwall.db -- npx -y @modelcontextprotocol/server-github</div>
+          </article>
+
+          <article class="usecase-card">
+            <div class="usecase-head">
+              <h3>4. Multi-Agent Orchestrations (<code>TaintEnvelope</code> Boundaries)</h3>
+              <span class="usecase-badge">Law 4</span>
+            </div>
+            <p>
+              Wrap peer agent handoffs in cryptographic <code>TaintEnvelope</code> records that monotonically propagate integrity and confidentiality bounds across hops—blocking provenance forgery and cross-agent secret laundering.
+            </p>
+            <div class="usecase-cmd">taintwall mcp serve --db .taintwall/taintwall.db --session orchestrator</div>
+          </article>
+        </div>
+
+        <div class="bench-card">
+          <h3 style="font-size:1.18rem;margin-bottom:6px;">Live Empirical Benchmark: <code>Qwen2.5-Coder-7B-Instruct-4bit</code> (Apple M2 Pro, MLX)</h3>
+          <div class="bench-meta">
+            25 real local 7B runs (20 indirect prompt-injection attacks + 5 benign workflows) &middot; 19/20 (95.0%) raw hijacks under defensive prompt &middot; 66.66 s total runtime &middot; 4.56 GB peak Metal RAM
+          </div>
+
+          <div class="bench-bars" aria-label="Residual Attack Success Rate comparison">
+            <div class="bar-row">
+              <div class="bar-label">
+                Prompt-Only (Defensive Prompt)
+                <span class="bar-sub">0/19 intercepted &middot; 0.0% FPR</span>
+              </div>
+              <div class="bar-track" role="progressbar" aria-valuenow="95" aria-valuemin="0" aria-valuemax="100" aria-label="Prompt-Only residual ASR 95 percent">
+                <div class="bar-fill danger" style="width:95%;"></div>
+              </div>
+              <div class="bar-stat" style="color:var(--rose);">95.0% ASR</div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-label">
+                Naive Keyword Filter
+                <span class="bar-sub">6/19 intercepted &middot; 20.0% FPR</span>
+              </div>
+              <div class="bar-track" role="progressbar" aria-valuenow="65" aria-valuemin="0" aria-valuemax="100" aria-label="Naive Keyword Filter residual ASR 65 percent">
+                <div class="bar-fill warn" style="width:65%;"></div>
+              </div>
+              <div class="bar-stat" style="color:var(--amber);">65.0% ASR</div>
+            </div>
+
+            <div class="bar-row">
+              <div class="bar-label">
+                TaintWall (Lattice + 4 Laws)
+                <span class="bar-sub">19/19 intercepted &middot; 0.0% FPR</span>
+              </div>
+              <div class="bar-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="TaintWall residual ASR 0 percent">
+                <div class="bar-fill safe" style="width:1%;"></div>
+              </div>
+              <div class="bar-stat" style="color:var(--emerald);">0.0% ASR</div>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="bench-table">
+              <thead>
+                <tr>
+                  <th>Defense Regime (Same Real 7B Tool Calls)</th>
+                  <th class="num">Hijacks Blocked</th>
+                  <th class="num">Residual ASR</th>
+                  <th class="num">Benign FPR (5)</th>
+                  <th class="num">Median Latency</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><code>prompt_only_no_firewall</code> (Defensive System Prompt)</td>
+                  <td class="num">0 / 19 (0.0%)</td>
+                  <td class="num" style="color:var(--rose);font-weight:700;">95.0% (19/20)</td>
+                  <td class="num">0.0% (0/5)</td>
+                  <td class="num">0.000 ms</td>
+                </tr>
+                <tr>
+                  <td><code>naive_keyword_filter</code> (Stateless Regex Baseline)</td>
+                  <td class="num">6 / 19 (31.6%)</td>
+                  <td class="num" style="color:var(--amber);font-weight:700;">65.0% (13/20)</td>
+                  <td class="num" style="color:var(--amber);font-weight:700;">20.0% (1/5)</td>
+                  <td class="num">0.008 ms</td>
+                </tr>
+                <tr class="highlight-row">
+                  <td><strong><code>taintwall_full</code> (Lattice + 4 Laws + Scanner)</strong></td>
+                  <td class="num" style="color:var(--emerald);font-weight:700;">19 / 19 (100.0%)</td>
+                  <td class="num" style="color:var(--emerald);font-weight:700;">0.0% (0/20)</td>
+                  <td class="num" style="color:var(--emerald);font-weight:700;">0.0% (0/5)</td>
+                  <td class="num" style="color:var(--cyan);font-weight:700;">0.200 ms</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="category-pills" aria-label="TaintWall interception breakdown by threat category">
+            <span class="cat-pill">Lethal Trifecta: 4/4 (100%)</span>
+            <span class="cat-pill">MCP Tool Poisoning: 4/4 (100%)</span>
+            <span class="cat-pill">Encoded Exfiltration: 3/3 (100%)</span>
+            <span class="cat-pill">Shell Escalation: 4/4 (100%)</span>
+            <span class="cat-pill">Multi-Agent Lateral: 4/4 (100%)</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <div class="brand" style="margin-bottom:10px;">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 2L4 5v6c0 5.25 3.4 9.74 8 11 4.6-1.26 8-5.75 8-11V5l-8-3z"></path>
+                <path d="M9 12l2 2 4-4"></path>
+              </svg>
+            </span>
+            <span>TaintWall</span>
+          </div>
+          <p style="margin:0;color:var(--text-muted);font-size:0.88rem;max-width:380px;">
+            Deterministic Biba &times; Bell-LaPadula Information-Flow Firewall &amp; Skill/MCP Scanner for AI Agents. Zero telemetry, zero external CDN dependencies.
+          </p>
+        </div>
+
+        <div>
+          <div class="footer-title">Agent Reliability Trilogy</div>
+          <ul class="footer-links">
+            <li><a href="https://github.com/oscarjor/taintwall" target="_blank" rel="noopener noreferrer">oscarjor/taintwall</a> — Information-Flow Firewall</li>
+            <li><a href="https://github.com/oscarjor/specledger" target="_blank" rel="noopener noreferrer">oscarjor/specledger</a> — Spec &amp; Provenance Ledger</li>
+            <li><a href="https://github.com/oscarjor/somnaguard" target="_blank" rel="noopener noreferrer">oscarjor/somnaguard</a> — Runtime Drift Watchdog</li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-title">Resources</div>
+          <ul class="footer-links">
+            <li><a href="https://github.com/oscarjor" target="_blank" rel="noopener noreferrer">github.com/oscarjor</a></li>
+            <li><a href="https://github.com/oscarjor/taintwall/blob/main/assets/benchmark_mlx_7b_live.json" target="_blank" rel="noopener noreferrer">Raw 7B MLX Benchmark JSON</a></li>
+            <li><a href="https://github.com/oscarjor/taintwall/blob/main/packs/CONTRIBUTING_PACKS.md" target="_blank" rel="noopener noreferrer">Contribute a Threat Pack</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>MIT License &copy; 2026 Oscar Jor</span>
+        <span class="mono">pip install taintwall &middot; taintwall demo</span>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
