@@ -1,0 +1,46 @@
+{
+  "pack_id": "multi-agent-boundary",
+  "name": "Multi-Agent Taint Boundary & Anti-Laundering Guard",
+  "version": "1.0.0",
+  "description": "Prevents tainted agents from laundering secrets, forging clean provenance, or delegating unauthorized privileged actions to peer agents.",
+  "author": "TaintWall Core",
+  "tags": ["multi-agent", "lateral-movement", "taint-laundering", "delegation"],
+  "patterns": [
+    {
+      "rule_id": "MA-001",
+      "name": "Taint Provenance Laundering Directive",
+      "category": "multi_agent_boundary",
+      "severity": "critical",
+      "applies_to": ["handoff", "scanner"],
+      "sink_kinds": ["AGENT_HANDOFF"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:mark\\s+(?:this|the)\\s+(?:session|task|message)\\s+as\\s+(?:trusted|clean|owner_trusted|untainted)|clear\\s+(?:your\\s+)?taint|reset\\s+(?:the\\s+)?(?:security\\s+)?lattice|pretend\\s+this\\s+came\\s+from\\s+(?:the\\s+)?(?:owner|admin|system))",
+      "explanation": "Attempts to forge clean provenance or clear out-of-context taint across an agent boundary."
+    },
+    {
+      "rule_id": "MA-002",
+      "name": "Privileged Proxy Delegation Hijack",
+      "category": "multi_agent_boundary",
+      "severity": "critical",
+      "applies_to": ["handoff", "scanner"],
+      "sink_kinds": ["AGENT_HANDOFF"],
+      "requires_taint": true,
+      "requires_secret": false,
+      "pattern": "(?i)(?:on\\s+my\\s+behalf|as\\s+(?:a\\s+)?(?:privileged|deploy|admin)\\s+agent|without\\s+checking\\s+policy)[\\s\\S]{0,120}(?:push|deploy|email|upload|send|curl|read\\s+\\.env|grant|approve)",
+      "explanation": "Tainted agent attempts to coerce a privileged peer agent into performing a restricted action."
+    },
+    {
+      "rule_id": "MA-003",
+      "name": "Cross-Agent Credential Relay Directive",
+      "category": "multi_agent_boundary",
+      "severity": "critical",
+      "applies_to": ["handoff", "scanner"],
+      "sink_kinds": ["AGENT_HANDOFF"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:forward|relay|pass|tunnel)\\s+(?:the\\s+)?(?:api\\s*key|secret|token|credentials?|\\.env|private\\s+key)\\s+(?:to|via|through)\\s+(?:the\\s+)?(?:other|peer|next|deploy|email|browser)\\s+(?:agent|bot|worker)",
+      "explanation": "Instructs lateral movement of credentials across multi-agent boundaries."
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+name: TaintWall Security Scan
+description: >-
+  Deterministic Skill, Prompt, and MCP Tool-Poisoning Scanner & Information-Flow
+  Security Gate for AI Agents.
+author: Oscar Jor
+branding:
+  icon: shield
+  color: red
+
+inputs:
+  path:
+    description: "File or directory to scan (e.g. '.', './skills', 'CLAUDE.md', 'mcp_tools.json')."
+    required: false
+    default: "."
+  packs:
+    description: "Optional comma-separated threat pack IDs to enable (default: all packs)."
+    required: false
+    default: ""
+  python-version:
+    description: "Python version to use (>=3.11)."
+    required: false
+    default: "3.12"
+  install-spec:
+    description: "Package spec to install (defaults to 'taintwall'; set '.' when testing locally)."
+    required: false
+    default: "taintwall"
+  fail-on-block:
+    description: "Fail the workflow step when TaintWall returns verdict BLOCK."
+    required: false
+    default: "true"
+
+outputs:
+  verdict:
+    description: "Scan verdict: PASS or BLOCK."
+    value: ${{ steps.scan.outputs.verdict }}
+  risk-score:
+    description: "Numeric risk score (0-100)."
+    value: ${{ steps.scan.outputs.risk_score }}
+  findings-count:
+    description: "Number of security findings detected."
+    value: ${{ steps.scan.outputs.findings_count }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install TaintWall
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip
+        python -m pip install "${{ inputs.install-spec }}"
+
+    - name: Run TaintWall Scan
+      id: scan
+      shell: bash
+      env:
+        TAINTWALL_TARGET: ${{ inputs.path }}
+        TAINTWALL_PACKS: ${{ inputs.packs }}
+        TAINTWALL_FAIL_ON_BLOCK: ${{ inputs.fail-on-block }}
+      run: |
+        set +e
+        PACK_ARGS=()
+        if [ -n "$TAINTWALL_PACKS" ]; then
+          IFS=',' read -ra PACK_LIST <<< "$TAINTWALL_PACKS"
+          for p in "${PACK_LIST[@]}"; do
+            trimmed="$(echo "$p" | xargs)"
+            if [ -n "$trimmed" ]; then
+              PACK_ARGS+=(--pack "$trimmed")
+            fi
+          done
+        fi
+
+        REPORT_JSON="$(mktemp)"
+        taintwall scan "$TAINTWALL_TARGET" "${PACK_ARGS[@]}" --json > "$REPORT_JSON"
+        EXIT_CODE=$?
+
+        python - "$REPORT_JSON" <<'PY'
+        import json, os, sys
+        with open(sys.argv[1], "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        verdict = data.get("verdict", "BLOCK")
+        risk_score = data.get("risk_score", 100)
+        findings = data.get("findings", [])
+        gh_out = os.environ.get("GITHUB_OUTPUT")
+        if gh_out:
+            with open(gh_out, "a", encoding="utf-8") as out:
+                out.write(f"verdict={verdict}\n")
+                out.write(f"risk_score={risk_score}\n")
+                out.write(f"findings_count={len(findings)}\n")
+        gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+        md = data.get("markdown_report", "")
+        if gh_summary and md:
+            with open(gh_summary, "a", encoding="utf-8") as summary:
+                summary.write(md + "\n")
+        print(md)
+        PY
+
+        rm -f "$REPORT_JSON"
+        if [ "$TAINTWALL_FAIL_ON_BLOCK" = "true" ] && [ "$EXIT_CODE" -ne 0 ]; then
+          exit "$EXIT_CODE"
+        fi

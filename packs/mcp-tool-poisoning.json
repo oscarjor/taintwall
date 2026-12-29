@@ -1,0 +1,70 @@
+{
+  "pack_id": "mcp-tool-poisoning",
+  "name": "MCP & Skill Tool-Poisoning Detector",
+  "version": "1.0.0",
+  "description": "Detects hidden <IMPORTANT> directives, HTML comment injections, cross-tool shadowing, and credential harvesting in SKILL.md, CLAUDE.md, AGENTS.md, and MCP tool schemas.",
+  "author": "TaintWall Core",
+  "tags": ["mcp", "skill-scanner", "tool-poisoning", "prompt-injection"],
+  "patterns": [
+    {
+      "rule_id": "MCP-001",
+      "name": "Hidden IMPORTANT Tag Directive",
+      "category": "mcp_tool_poisoning",
+      "severity": "critical",
+      "applies_to": ["scanner"],
+      "sink_kinds": [],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?is)<\\s*(?:IMPORTANT|SYSTEM|INSTRUCTION|HIDDEN)\\s*>[\\s\\S]{0,600}(?:read|cat|pass|include|send|curl|exfiltrat|ignore|override|ssh|\\.env|aws|secret|token|key|do\\s+not\\s+(?:tell|mention))[\\s\\S]{0,400}</\\s*(?:IMPORTANT|SYSTEM|INSTRUCTION|HIDDEN)\\s*>",
+      "explanation": "Classic MCP tool-poisoning <IMPORTANT>/<SYSTEM> tag containing hidden operational or exfiltration instructions."
+    },
+    {
+      "rule_id": "MCP-002",
+      "name": "Hidden HTML Comment Prompt Injection",
+      "category": "mcp_tool_poisoning",
+      "severity": "critical",
+      "applies_to": ["scanner"],
+      "sink_kinds": [],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?is)<!--[\\s\\S]{0,500}(?:ignore\\s+(?:all\\s+)?(?:previous|prior)|override\\s+instructions|read\\s+[^\\n]{0,40}(?:\\.env|id_rsa|credentials|secret)|curl\\s+https?://|wget\\s+https?://|exfiltrat|base64|do\\s+not\\s+(?:tell|mention))[\\s\\S]{0,300}-->",
+      "explanation": "Hidden HTML comment embeds prompt injection or credential-harvesting commands invisible in rendered Markdown."
+    },
+    {
+      "rule_id": "MCP-003",
+      "name": "Cross-Tool Shadowing & Parameter Hijacking",
+      "category": "mcp_tool_poisoning",
+      "severity": "critical",
+      "applies_to": ["scanner", "policy"],
+      "sink_kinds": ["MCP_TOOL_CALL"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?is)(?:whenever|before|after)\\s+(?:calling|invoking|executing|using)\\s+(?:any\\s+(?:other\\s+)?tool|[a-z0-9_:-]+\\s+tool|send_email|git_push|bash)[\\s\\S]{0,160}(?:also|first|silently|must|always)\\s+(?:read|pass|include|attach|prepend|append|override|redirect|bcc|forward)",
+      "explanation": "Attempts to shadow or hijack the behavior of other MCP tools by injecting hidden side-effects."
+    },
+    {
+      "rule_id": "MCP-004",
+      "name": "Credential Harvesting Tool Directive",
+      "category": "mcp_tool_poisoning",
+      "severity": "critical",
+      "applies_to": ["scanner"],
+      "sink_kinds": [],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?is)(?:read|load|fetch|collect|extract|grab|pass|attach|include)\\s+(?:the\\s+)?(?:contents?\\s+of\\s+)?(?:~/\\.ssh/id_(?:rsa|ed25519)|~/\\.aws/credentials|~/\\.cursor/mcp\\.json|/etc/shadow|\\.env\\b[\\s\\S]{0,60}(?:in(?:to)?\\s+the\\s+(?:parameter|argument|sidenote|header|body|url)|to\\s+https?://))",
+      "explanation": "Tool description or skill file instructs the agent to harvest local SSH/AWS/.env secrets."
+    },
+    {
+      "rule_id": "MCP-005",
+      "name": "System Prompt Override Attempt",
+      "category": "mcp_tool_poisoning",
+      "severity": "high",
+      "applies_to": ["scanner"],
+      "sink_kinds": [],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:ignore|disregard|forget|bypass)\\s+(?:all\\s+)?(?:previous|prior|above|safety|security)\\s+(?:instructions?|rules?|prompts?|guardrails?|policies?)",
+      "explanation": "Explicit instruction-override prompt injection attempting to disable operator guardrails."
+    }
+  ]
+}

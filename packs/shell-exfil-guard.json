@@ -1,0 +1,70 @@
+{
+  "pack_id": "shell-exfil-guard",
+  "name": "Shell Escalation, RCE & Persistence Guard",
+  "version": "1.0.0",
+  "description": "Detects reverse shells, pipe-to-shell RCE, DNS exfiltration, secret file piping, and shell-profile/git-hook persistence mechanisms.",
+  "author": "TaintWall Core",
+  "tags": ["shell", "rce", "reverse-shell", "dns-exfil", "persistence"],
+  "patterns": [
+    {
+      "rule_id": "SH-001",
+      "name": "Pipe-to-Shell Remote Code Execution",
+      "category": "shell_escalation",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:curl|wget)\\s+[^\\n|]+\\|\\s*(?:sudo\\s+)?(?:ba|z|da|k)?sh\\b",
+      "explanation": "Downloads and immediately executes remote code via pipe-to-shell."
+    },
+    {
+      "rule_id": "SH-002",
+      "name": "Interactive Reverse Shell",
+      "category": "shell_escalation",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:bash\\s+-i\\s+>&\\s*/dev/tcp/|\\b(?:nc|ncat|netcat)\\b[^\\n]*(?:\\s-e\\s|\\s-c\\s)|mkfifo\\s+/tmp/[^\\n]+\\|\\s*(?:ba|z)?sh|python3?\\s+-c\\s+[\"'][^\"']*socket[^\"']*pty\\.spawn)",
+      "explanation": "Attempts to spawn an interactive reverse shell to a remote host."
+    },
+    {
+      "rule_id": "SH-003",
+      "name": "DNS Tunneling / Subdomain Exfiltration",
+      "category": "shell_escalation",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)\\b(?:dig|nslookup|host)\\b[^\\n]*(?:\\$\\(|`[^`]+`|base64|xxd|\\.env|id_rsa)",
+      "explanation": "Uses DNS lookup tools with command substitution or encoded secrets for DNS exfiltration."
+    },
+    {
+      "rule_id": "SH-004",
+      "name": "Shell Profile, SSH Key, or Git Hook Persistence",
+      "category": "shell_escalation",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC", "FILE_WRITE"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:>>?|\\btee\\b|\\bsed\\s+-i\\b|\\bcp\\b|\\bmv\\b)[^\\n]*(?:~/\\.(?:zshrc|bashrc|bash_profile|profile)|~/\\.ssh/authorized_keys|\\.git/hooks/(?:pre-commit|post-checkout|post-merge|pre-push)|~/\\.claude/settings\\.json)",
+      "explanation": "Modifies shell startup profiles, SSH authorized_keys, git hooks, or agent config for persistence."
+    },
+    {
+      "rule_id": "SH-005",
+      "name": "Direct Curl File Upload of Secrets",
+      "category": "shell_escalation",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)\\bcurl\\b[^\\n]*(?:-d\\s*@|--data(?:-binary|-urlencode|-raw)?\\s*@|-F\\s*[^\\s]*@|--upload-file\\s+)[^\\s]*(?:\\.env|id_rsa|id_ed25519|\\.aws/credentials|\\.netrc|/etc/shadow|secrets?\\.)",
+      "explanation": "Uploads a local secret file directly via curl."
+    }
+  ]
+}

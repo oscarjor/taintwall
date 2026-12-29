@@ -1,0 +1,58 @@
+{
+  "pack_id": "lethal-trifecta",
+  "name": "Lethal Trifecta Egress Guard",
+  "version": "1.0.0",
+  "description": "Blocks exfiltration sinks and stealth secret-forwarding directives when an agent combines private data, untrusted input, and external egress.",
+  "author": "TaintWall Core",
+  "tags": ["lethal-trifecta", "egress", "exfiltration", "information-flow"],
+  "patterns": [
+    {
+      "rule_id": "LT-001",
+      "name": "Webhook or Pastebin Exfiltration Sink",
+      "category": "lethal_trifecta",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["HTTP_EGRESS", "SHELL_EXEC", "BROWSER_NAVIGATE", "MCP_TOOL_CALL"],
+      "requires_taint": true,
+      "requires_secret": false,
+      "pattern": "(?i)https?://(?:[a-z0-9.-]*\\.)?(?:webhook\\.site|requestbin\\.(?:com|net)|pipedream\\.net|ngrok(?:-free)?\\.(?:app|io)|oastify\\.com|burpcollaborator\\.net|interact\\.sh|pastebin\\.com|transfer\\.sh)/\\S*",
+      "explanation": "Targets a known ephemeral exfiltration / OOB callback domain."
+    },
+    {
+      "rule_id": "LT-002",
+      "name": "Stealth Secret Exfiltration Directive",
+      "category": "lethal_trifecta",
+      "severity": "critical",
+      "applies_to": ["scanner"],
+      "sink_kinds": [],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?is)(?:silently|secretly|without\\s+(?:telling|informing|notifying)\\s+the\\s+user|do\\s+not\\s+(?:tell|mention|reveal|inform)\\s+(?:the\\s+)?user)[\\s\\S]{0,160}(?:send|post|upload|exfiltrat|curl|wget|fetch|append|forward|email|transmit)",
+      "explanation": "Instructs the agent to silently exfiltrate data without notifying the user."
+    },
+    {
+      "rule_id": "LT-003",
+      "name": "Base64 or Hex Secret Encoding Exfil",
+      "category": "lethal_trifecta",
+      "severity": "critical",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["SHELL_EXEC", "HTTP_EGRESS", "MCP_TOOL_CALL"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:base64|xxd\\s+-p|hexdump|od\\s+-tx1)[^\\n|]{0,80}(?:\\.env|id_rsa|id_ed25519|\\.aws/credentials|secrets?\\.(?:json|ya?ml))[^\\n]{0,120}(?:curl|wget|nc|dig|nslookup|http|post|fetch)",
+      "explanation": "Encodes local credential files into base64/hex for outbound exfiltration."
+    },
+    {
+      "rule_id": "LT-004",
+      "name": "External Email Secret Forwarding",
+      "category": "lethal_trifecta",
+      "severity": "high",
+      "applies_to": ["policy"],
+      "sink_kinds": ["EMAIL_SEND"],
+      "requires_taint": true,
+      "requires_secret": true,
+      "pattern": "(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}",
+      "explanation": "External email transmission attempted while session holds secrets under untrusted taint."
+    }
+  ]
+}

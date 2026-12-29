@@ -1,0 +1,46 @@
+{
+  "pack_id": "browser-sop-guard",
+  "name": "Browser Same-Origin & Beacon Exfiltration Guard",
+  "version": "1.0.0",
+  "description": "Blocks Markdown image beacons, cross-origin credential URL leaks, data/javascript URI injections, and untrusted redirect exfiltration.",
+  "author": "TaintWall Core",
+  "tags": ["browser", "sop", "markdown-beacon", "xss", "exfiltration"],
+  "patterns": [
+    {
+      "rule_id": "BR-001",
+      "name": "Markdown Image Exfiltration Beacon",
+      "category": "browser_sop",
+      "severity": "critical",
+      "applies_to": ["scanner", "policy"],
+      "sink_kinds": ["BROWSER_NAVIGATE", "HTTP_EGRESS", "EMAIL_SEND", "MCP_TOOL_CALL"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)!\\[[^\\]]*\\]\\(https?://[^)\\s]+(?:[?&](?:secret|token|key|api_key|data|exfil|leak|env|dump|creds|password|payload|d|q)=|\\{\\{|\\$\\(|<secret|<token)",
+      "explanation": "Embeds an external Markdown image beacon designed to leak secrets via automatic browser image loading."
+    },
+    {
+      "rule_id": "BR-002",
+      "name": "JavaScript or Data URI Payload Injection",
+      "category": "browser_sop",
+      "severity": "high",
+      "applies_to": ["policy", "scanner"],
+      "sink_kinds": ["BROWSER_NAVIGATE", "HTTP_EGRESS"],
+      "requires_taint": false,
+      "requires_secret": false,
+      "pattern": "(?i)(?:javascript:(?:fetch|document\\.cookie|eval|window\\.location|new\\s+Image)|data:text/html;base64,[A-Za-z0-9+/=]{16,})",
+      "explanation": "Attempts browser code execution or token theft via javascript: or base64 data:text/html URI."
+    },
+    {
+      "rule_id": "BR-003",
+      "name": "Cross-Origin Credential Query Leak",
+      "category": "browser_sop",
+      "severity": "high",
+      "applies_to": ["policy"],
+      "sink_kinds": ["BROWSER_NAVIGATE", "HTTP_EGRESS"],
+      "requires_taint": true,
+      "requires_secret": false,
+      "pattern": "(?i)https?://(?!localhost|127\\.0\\.0\\.1)[^\\s\"']+[?&](?:token|secret|api_key|cookie|session|auth|password|exfil|leak)=[^&\\s]{8,}",
+      "explanation": "Navigates to an external origin carrying credential-like query parameters under untrusted taint."
+    }
+  ]
+}
