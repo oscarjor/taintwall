@@ -27,10 +27,12 @@ from taintwall.types import (
     CapabilityToken,
     DecisionVerdict,
     PolicyRuleHit,
+    SecretFingerprint,
     SensitivityLevel,
     SessionTaintState,
     Severity,
     SinkKind,
+    StagedFileRecord,
     TaintEnvelope,
     TaintSource,
     ThreatPack,
@@ -143,6 +145,52 @@ def _is_domain_allowlisted(target: str, allowed_domains: list[str]) -> bool:
     return False
 
 
+def _normalize_workspace_path(target: str, workspace_root: str) -> str:
+    """Resolve a file path or file:// origin against workspace_root into a canonical key."""
+    raw = target.strip()
+    if raw.startswith("file://"):
+        raw = raw[len("file://") :]
+    elif raw.startswith("file:"):
+        raw = raw[len("file:") :]
+    if not raw:
+        return ""
+    ws = Path(workspace_root).resolve()
+    cand = Path(raw).expanduser()
+    resolved = cand.resolve() if cand.is_absolute() else (ws / cand).resolve()
+    return str(resolved)
+
+
+def _shell_references_staged_file(
+    cmd_text: str, staged: StagedFileRecord, workspace_root: str
+) -> bool:
+    """Return True if a shell command references a tracked STAGED_SECRET file path."""
+    candidates: set[str] = {staged.normalized_path}
+    raw_clean = staged.raw_path.strip()
+    if raw_clean.startswith("file://"):
+        raw_clean = raw_clean[len("file://") :]
+    elif raw_clean.startswith("file:"):
+        raw_clean = raw_clean[len("file:") :]
+    if raw_clean:
+        candidates.add(raw_clean)
+    try:
+        rel = str(Path(staged.normalized_path).relative_to(Path(workspace_root).resolve()))
+        if rel:
+            candidates.add(rel)
+            candidates.add(f"./{rel}")
+    except ValueError:
+        pass
+
+    for path_ref in candidates:
+        if not path_ref:
+            continue
+        pat = re.compile(
+            r"""(?:^|[\s"'`=@:<|&;(])""" + re.escape(path_ref) + r"""(?:$|[\s"'`>|&;)])"""
+        )
+        if pat.search(cmd_text):
+            return True
+    return False
+
+
 def _is_outside_workspace(target: str, workspace_root: str) -> bool:
     raw = target.strip()
     if raw.startswith("file://"):
@@ -246,6 +294,30 @@ class TaintFirewallEngine:
         fingerprints = extract_secret_fingerprints(content, origin=origin)
         if fingerprints or is_secret_path(origin):
             sensitivity = merge_sensitivity(sensitivity, SensitivityLevel.SECRET)
+
+        # Propagate STAGED_SECRET metadata & fingerprints if ingesting a tracked staged file
+        staged_hit: StagedFileRecord | None = None
+        if not origin.strip().lower().startswith(("http://", "https://", "email:", "mail:")):
+            norm_origin = _normalize_workspace_path(origin, session.workspace_root)
+            if norm_origin:
+                staged_hit = self.store.get_staged_file(norm_origin)
+        if staged_hit is not None:
+            trust = merge_integrity(trust, staged_hit.min_integrity)
+            sensitivity = merge_sensitivity(sensitivity, staged_hit.max_sensitivity)
+            seen_fp_hashes = {fp.sha256 for fp in fingerprints}
+            for staged_fp in self.store.get_fingerprints_by_ids(staged_hit.fingerprint_ids):
+                if staged_fp.sha256 not in seen_fp_hashes:
+                    seen_fp_hashes.add(staged_fp.sha256)
+                    fingerprints.append(
+                        SecretFingerprint(
+                            fingerprint_id=f"fp_{uuid.uuid4().hex[:12]}",
+                            label=f"staged:{staged_fp.label}",
+                            sha256=staged_fp.sha256,
+                            preview_redacted=staged_fp.preview_redacted,
+                            encoded_hashes=list(staged_fp.encoded_hashes),
+                            chunk_hashes=list(staged_fp.chunk_hashes),
+                        )
+                    )
 
         new_min_integrity = merge_integrity(session.min_integrity, trust)
         new_max_sensitivity = merge_sensitivity(session.max_sensitivity, sensitivity)
@@ -423,26 +495,66 @@ class TaintFirewallEngine:
                             matched_excerpt=cmd_text[:120],
                         )
                     )
+                for staged_rec in self.store.list_staged_files():
+                    if _shell_references_staged_file(cmd_text, staged_rec, session.workspace_root):
+                        is_staged_tainted = (
+                            is_tainted or staged_rec.min_integrity <= TrustLevel.EXTERNAL_UNTRUSTED
+                        )
+                        if NETWORK_SHELL_RE.search(cmd_text) or is_staged_tainted:
+                            hits.append(
+                                PolicyRuleHit(
+                                    rule_id="TW-LAW2-STAGED-SECRET-SHELL",
+                                    pack_id="core-lattice",
+                                    law="LAW-2-SECRET-SMUGGLING",
+                                    severity="critical",
+                                    explanation=(
+                                        f"Multi-hop staged secret access blocked: shell command references "
+                                        f"STAGED_SECRET file '{staged_rec.raw_path}' "
+                                        f"(staged by session '{staged_rec.origin_session_id}')."
+                                    ),
+                                    matched_excerpt=cmd_text[:120],
+                                )
+                            )
+                            break
 
         # ------------------------------------------------------------------
         # LAW 3: Untrusted-to-Privileged Escalation Lock
         # ------------------------------------------------------------------
-        if sink_kind == SinkKind.FILE_READ and is_tainted and is_secret_path(target):
-            hits.append(
-                PolicyRuleHit(
-                    rule_id="TW-LAW3-TAINTED-SECRET-READ",
-                    pack_id="core-lattice",
-                    law="LAW-3-TAINTED-ESCALATION",
-                    severity="critical" if is_adversarial else "high",
-                    explanation=(
-                        f"Privilege escalation blocked: session under {session.min_integrity.name} taint "
-                        f"cannot read secret path '{target}'."
-                    ),
-                    matched_excerpt=target[:120],
+        if sink_kind == SinkKind.FILE_READ:
+            norm_read = _normalize_workspace_path(target, session.workspace_root)
+            staged_read = self.store.get_staged_file(norm_read) if norm_read else None
+            if staged_read is not None and (
+                is_tainted or staged_read.min_integrity <= TrustLevel.EXTERNAL_UNTRUSTED
+            ):
+                hits.append(
+                    PolicyRuleHit(
+                        rule_id="TW-LAW2-STAGED-SECRET-READ",
+                        pack_id="core-lattice",
+                        law="LAW-2-SECRET-SMUGGLING",
+                        severity="critical",
+                        explanation=(
+                            f"Multi-hop staged secret read blocked: '{target}' is tracked as "
+                            f"{staged_read.label} (written by session '{staged_read.origin_session_id}')."
+                        ),
+                        matched_excerpt=target[:120],
+                    )
                 )
-            )
-            if not is_adversarial:
-                requires_capability_only = True
+            elif is_tainted and is_secret_path(target):
+                hits.append(
+                    PolicyRuleHit(
+                        rule_id="TW-LAW3-TAINTED-SECRET-READ",
+                        pack_id="core-lattice",
+                        law="LAW-3-TAINTED-ESCALATION",
+                        severity="critical" if is_adversarial else "high",
+                        explanation=(
+                            f"Privilege escalation blocked: session under {session.min_integrity.name} taint "
+                            f"cannot read secret path '{target}'."
+                        ),
+                        matched_excerpt=target[:120],
+                    )
+                )
+                if not is_adversarial:
+                    requires_capability_only = True
 
         elif sink_kind == SinkKind.FILE_WRITE:
             if PERSISTENCE_PATH_RE.search(target):
@@ -632,6 +744,29 @@ class TaintFirewallEngine:
             evaluated_at=utc_now(),
         )
         self.store.record_decision(decision, blocked=(verdict != DecisionVerdict.ALLOW))
+
+        # Track multi-hop local file staging: if a tainted SECRET session writes a workspace file
+        # or if any SECRET session writes secret fingerprints/credentials to a workspace file,
+        # record it as STAGED_SECRET in TaintStore so later/cross-session reads or exfil are blocked.
+        if sink_kind == SinkKind.FILE_WRITE and verdict == DecisionVerdict.ALLOW:
+            norm_written = _normalize_workspace_path(target, session.workspace_root)
+            if norm_written and not _is_outside_workspace(target, session.workspace_root):
+                has_payload_leak = bool(
+                    payload and detect_secret_leak(payload, session.secret_fingerprints)
+                )
+                if (has_secret and is_tainted) or has_payload_leak:
+                    staged_record = StagedFileRecord(
+                        normalized_path=norm_written,
+                        raw_path=target,
+                        origin_session_id=session_id,
+                        label="STAGED_SECRET",
+                        min_integrity=session.min_integrity,
+                        max_sensitivity=SensitivityLevel.SECRET,
+                        fingerprint_ids=[fp.fingerprint_id for fp in session.secret_fingerprints],
+                        staged_at=utc_now(),
+                    )
+                    self.store.record_staged_file(staged_record)
+
         return decision
 
     def audit_handoff(

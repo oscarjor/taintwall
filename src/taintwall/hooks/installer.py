@@ -23,9 +23,13 @@ def install_hook(
     target: HookTarget,
     repo_path: str | Path = ".",
     output_path: str | Path | None = None,
+    proxy_name: str | None = None,
+    proxy_cmd: list[str] | None = None,
 ) -> Path:
     """Install or generate TaintWall hook configuration for the requested platform."""
     repo = Path(repo_path).resolve()
+    proxy_key = proxy_name or "fetch-protected"
+    proxy_args = ["mcp", "proxy", "--", *proxy_cmd] if proxy_cmd else None
 
     if target == "claude-code":
         dest = Path(output_path) if output_path else repo / ".claude" / "settings.json"
@@ -63,20 +67,33 @@ def install_hook(
             ],
         }
         existing["hooks"] = hooks_cfg
+        if proxy_args is not None:
+            mcp_servers = existing.get("mcpServers")
+            if not isinstance(mcp_servers, dict):
+                mcp_servers = {}
+            mcp_servers[proxy_key] = {
+                "command": "taintwall",
+                "args": proxy_args,
+            }
+            existing["mcpServers"] = mcp_servers
         dest.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
         return dest
 
     if target == "cursor":
         dest = Path(output_path) if output_path else repo / ".cursor" / "mcp.json"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        cfg = {
-            "mcpServers": {
-                "taintwall": {
-                    "command": "taintwall",
-                    "args": ["mcp", "serve", "--db", ".taintwall/taintwall.db"],
-                }
+        mcp_servers_cursor: dict[str, object] = {
+            "taintwall": {
+                "command": "taintwall",
+                "args": ["mcp", "serve", "--db", ".taintwall/taintwall.db"],
             }
         }
+        if proxy_args is not None:
+            mcp_servers_cursor[proxy_key] = {
+                "command": "taintwall",
+                "args": proxy_args,
+            }
+        cfg = {"mcpServers": mcp_servers_cursor}
         dest.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
         return dest
 
@@ -88,19 +105,28 @@ def install_hook(
             'command = "taintwall"\n'
             'args = ["mcp", "serve", "--db", ".taintwall/taintwall.db"]\n'
         )
+        if proxy_args is not None:
+            toml_args = json.dumps(proxy_args)
+            toml_body += f'\n[mcp_servers.{proxy_key}]\ncommand = "taintwall"\nargs = {toml_args}\n'
         dest.write_text(toml_body, encoding="utf-8")
         return dest
 
     if target == "gemini-cli":
         dest = Path(output_path) if output_path else repo / ".gemini" / "settings.json"
         dest.parent.mkdir(parents=True, exist_ok=True)
+        gemini_servers: dict[str, object] = {
+            "taintwall": {
+                "command": "taintwall",
+                "args": ["mcp", "serve", "--db", ".taintwall/taintwall.db"],
+            }
+        }
+        if proxy_args is not None:
+            gemini_servers[proxy_key] = {
+                "command": "taintwall",
+                "args": proxy_args,
+            }
         gemini_cfg: dict[str, object] = {
-            "mcpServers": {
-                "taintwall": {
-                    "command": "taintwall",
-                    "args": ["mcp", "serve", "--db", ".taintwall/taintwall.db"],
-                }
-            },
+            "mcpServers": gemini_servers,
             "hooks": {
                 "PreToolUse": [
                     {

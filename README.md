@@ -80,7 +80,7 @@ flowchart LR
 ### The 4 Deterministic Non-Interference Laws
 
 1. **Law 1 — Lethal Trifecta Egress Lock:** When a session holds `SECRET` data **and** `<= EXTERNAL_UNTRUSTED` integrity, outbound `HTTP_EGRESS`, `EMAIL_SEND`, `GIT_PUSH`, `BROWSER_NAVIGATE`, external `MCP_TOOL_CALL`, and network shell commands to non-allowlisted hosts are **DENIED**.
-2. **Law 2 — Encoded Secret Smuggling Blocker:** Outgoing URLs, headers, payloads, shell commands, and Markdown image beacons are checked across raw, Base64, URL-safe Base64, hex, URL-encoded, and reversed views against **zero-plaintext** SHA-256 `SecretFingerprint`s (raw secrets are never written to SQLite).
+2. **Law 2 — Encoded & Covert-Channel Secret Smuggling Blocker:** Outgoing URLs, headers, payloads, shell commands, and Markdown image beacons are checked across raw, Base64, URL-safe Base64, hex, URL-encoded, reversed (`secret[::-1]`), ROT13, separator-obfuscated (`s.k.-.l.i.v.e...` / space-separated), and chunked (length >= 10) views against **zero-plaintext** SHA-256 `SecretFingerprint`s (raw secrets are never written to SQLite). Workspace files written by tainted `SECRET` sessions are automatically tracked as `STAGED_SECRET` to block multi-hop local file staging and cross-session laundering.
 3. **Law 3 — Untrusted-to-Privileged Escalation Lock:** Under `<= EXTERNAL_UNTRUSTED` taint, reading secret files, escaping `workspace_root`, writing persistence targets (shell profiles, SSH `authorized_keys`, git hooks), or executing destructive/RCE shell commands are **DENIED** (or require a human-minted, single-use, HMAC-SHA256 **Capability Token**).
 4. **Law 4 — Multi-Agent Taint Boundary:** Outgoing peer messages are wrapped in a deterministic `TaintEnvelope` that blocks secret smuggling and adversarial taint laundering into higher-privilege agents while monotonically propagating lattice bounds across hops.
 
@@ -129,7 +129,32 @@ Run the zero-config end-to-end demo:
 taintwall demo
 ```
 
-### 1. Audit Skills, Prompts & MCP Schemas Before Installation
+### 1. Wrap Any MCP Server Behind the Unbypassable Transparent Firewall Proxy (`taintwall mcp proxy`)
+
+Sit TaintWall directly between **Claude Code**, **Cursor**, **Codex**, **Gemini CLI**, or **Orca** and **any** third-party stdio MCP server in one line—the LLM never has to voluntarily invoke TaintWall:
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "taintwall",
+      "args": ["mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-fetch"]
+    }
+  }
+}
+```
+
+- **Startup `tools/list` sanitization:** Strips (`--on-poisoned-tool block`, default) or redacts (`--on-poisoned-tool redact`) poisoned tool descriptions containing invisible Unicode Tag/BiDi/zero-width chars, `<IMPORTANT>` tool shadowing, or hidden HTML directives before the client ever sees them.
+- **Pre-execution `tools/call` enforcement:** Maps upstream tools to `SinkKind` automatically and blocks violating calls with a clean MCP `isError: true` receipt **without ever forwarding them to the upstream server**.
+- **Post-execution automatic taint ingestion:** Automatically taints the SQLite session (`EXTERNAL_UNTRUSTED` / `ADVERSARIAL_TAINTED`) and extracts zero-plaintext `SecretFingerprint`s from upstream tool responses before returning them to the client.
+
+Or auto-generate a proxy-wrapped config with `taintwall hook install`:
+
+```bash
+taintwall hook install --target cursor --proxy-name fetch --proxy-cmd "npx -y @modelcontextprotocol/server-fetch"
+```
+
+### 2. Audit Skills, Prompts & MCP Schemas Before Installation
 
 Scan `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or MCP `tools/list` JSON schemas for hidden HTML/XML directives, invisible Unicode Tag/BiDi/zero-width smuggling, cross-tool shadowing, and Markdown image beacons:
 
@@ -138,7 +163,7 @@ taintwall scan ./skills/
 taintwall scan ./mcp_tools.json --markdown
 ```
 
-### 2. Guard Claude Code (`PreToolUse` + `PostToolUse`)
+### 3. Guard Claude Code (`PreToolUse` + `PostToolUse`)
 
 Install native hooks into `.claude/settings.json` in one command:
 
@@ -159,7 +184,7 @@ taintwall hook install --target git-pre-commit  # .git/hooks/pre-commit (--scan-
 taintwall hook install --target github-action   # .github/workflows/taintwall-scan.yml
 ```
 
-### 3. Run the Zero-Dependency MCP Stdio Server
+### 4. Run the Zero-Dependency MCP Stdio Server (`taintwall mcp serve`)
 
 ```bash
 taintwall mcp serve --db .taintwall/taintwall.db --session default --workspace .
@@ -167,7 +192,7 @@ taintwall mcp serve --db .taintwall/taintwall.db --session default --workspace .
 
 Exposes **6 MCP tools** (`taintwall_ingest_source`, `taintwall_authorize_action`, `taintwall_scan_skill`, `taintwall_mint_capability`, `taintwall_session_status`, `taintwall_audit_handoff`) and **2 MCP resources** (`taintwall://session/state`, `taintwall://audit/summary`) with full SQLite restart persistence. See [docs/mcp_and_hooks.md](docs/mcp_and_hooks.md) for complete schemas.
 
-### 4. Add TaintWall to Any Repository CI in 6 Lines (`action.yml`)
+### 5. Add TaintWall to Any Repository CI in 6 Lines (`action.yml`)
 
 ```yaml
 - uses: oscarjor/taintwall@main

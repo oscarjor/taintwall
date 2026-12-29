@@ -1,10 +1,56 @@
-# TaintWall MCP Server & Coding-Agent Hooks Guide
+# TaintWall MCP Proxy, Server & Coding-Agent Hooks Guide
 
-This guide covers running TaintWall's zero-dependency JSON-RPC 2.0 MCP stdio server and wiring native security hooks into **Claude Code**, **Cursor**, **Codex**, **Gemini CLI**, **Git pre-commit**, and **GitHub Actions**.
+This guide covers running TaintWall's **unbypassable transparent MCP firewall proxy** (`taintwall mcp proxy`), its zero-dependency JSON-RPC 2.0 MCP stdio server (`taintwall mcp serve`), and wiring native security hooks into **Claude Code**, **Cursor**, **Codex**, **Gemini CLI**, **Git pre-commit**, and **GitHub Actions**.
 
 ---
 
-## 1. Zero-Dependency MCP Stdio Server
+## 1. Unbypassable Transparent MCP Firewall Proxy (`taintwall mcp proxy`)
+
+Wrap **any** third-party stdio MCP server in one line so the LLM **never** has to voluntarily call TaintWall:
+
+```json
+{
+  "mcpServers": {
+    "fetch": {
+      "command": "taintwall",
+      "args": ["mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-fetch"]
+    }
+  }
+}
+```
+
+Or invoke directly from the CLI with full policy controls:
+
+```bash
+taintwall mcp proxy \
+  --db .taintwall/taintwall.db \
+  --session default \
+  --workspace . \
+  --on-poisoned-tool block \
+  --trust-upstream external \
+  -- npx -y @modelcontextprotocol/server-fetch
+```
+
+### How the Transparent Proxy Enforces Non-Interference on the Wire
+
+1. **Startup `tools/list` Interception & Sanitization:** Every tool schema returned by the upstream server is scanned by `SkillScanner` before the MCP client ever sees it. Poisoned descriptions (invisible Unicode Tag/BiDi/zero-width chars, `<IMPORTANT>` tool shadowing, hidden HTML directives, exfil beacons) are:
+   - `--on-poisoned-tool block` *(default)*: **Quarantined and removed** from `tools/list`, with a SQLite audit receipt and `stderr` warning. Direct calls to a quarantined tool are also blocked (`TW-PROXY-QUARANTINED-TOOL`).
+   - `--on-poisoned-tool redact`: Retained in `tools/list`, with deceptive instructions and invisible Unicode stripped and replaced by `[REDACTED BY TAINTWALL: ...]`.
+2. **Pre-Execution `tools/call` Firewall:** Upstream tool invocations are automatically mapped to `SinkKind` (`HTTP_EGRESS`, `SHELL_EXEC`, `FILE_READ`, `FILE_WRITE`, `EMAIL_SEND`, `GIT_PUSH`, `BROWSER_NAVIGATE`, `MCP_TOOL_CALL`, `AGENT_HANDOFF`) and checked against all 4 Non-Interference Laws and staged-secret tracking. Blocked calls immediately return an MCP tool error (`isError: true` with triggered rule IDs and receipt hash) **without ever forwarding the JSON-RPC request to the upstream MCP server**.
+3. **Post-Execution Automatic Taint Ingestion:** Upstream tool responses are inspected before forwarding back to the client, monotonically updating `min_integrity` (`EXTERNAL_UNTRUSTED` / `ADVERSARIAL_TAINTED`) and `max_sensitivity` (`SECRET` + zero-plaintext `SecretFingerprint`s) in SQLite. Strict in-flight barriers prevent pipelined `tools/call` TOCTOU races.
+
+Generate a proxy-wrapped MCP config automatically with `taintwall hook install`:
+
+```bash
+taintwall hook install \
+  --target cursor \
+  --proxy-name fetch \
+  --proxy-cmd "npx -y @modelcontextprotocol/server-fetch"
+```
+
+---
+
+## 2. Zero-Dependency MCP Stdio Server (`taintwall mcp serve`)
 
 Start the server against a persistent SQLite database:
 
@@ -35,7 +81,7 @@ Because session state lives in `.taintwall/taintwall.db` outside the LLM context
 
 ---
 
-## 2. Claude Code (`PreToolUse` + `PostToolUse`)
+## 3. Claude Code (`PreToolUse` + `PostToolUse`)
 
 Install directly into `.claude/settings.json`:
 
@@ -52,7 +98,7 @@ How the two hooks work together:
 
 ---
 
-## 3. Cursor, Codex, and Gemini CLI
+## 4. Cursor, Codex, and Gemini CLI
 
 Generate ready-to-use local configuration files:
 
@@ -64,7 +110,7 @@ taintwall hook install --target gemini-cli  # writes .gemini/settings.json
 
 ---
 
-## 4. Git `pre-commit` Hook (`--scan-staged`)
+## 5. Git `pre-commit` Hook (`--scan-staged`)
 
 Prevent poisoned `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or MCP JSON configs from ever entering your repository:
 
@@ -76,7 +122,7 @@ Every `git commit` scans staged files with `taintwall hook check --scan-staged` 
 
 ---
 
-## 5. Human-Approved Exceptions (HMAC Capability Tokens)
+## 6. Human-Approved Exceptions (HMAC Capability Tokens)
 
 When an operator explicitly approves a one-off action on a tainted session, mint a scoped single-use token (signing key may be configured via `TAINTWALL_CAPABILITY_SECRET`):
 

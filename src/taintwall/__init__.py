@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from taintwall.capabilities import CapabilityAuthority
+from taintwall.mcp.proxy import TaintWallMCPProxy
 from taintwall.packs.registry import PackRegistry
 from taintwall.policy import TaintFirewallEngine
 from taintwall.scanner import SkillScanner
@@ -18,6 +19,7 @@ from taintwall.types import (
     SessionTaintState,
     SinkKind,
     SkillScanReport,
+    StagedFileRecord,
     TaintEnvelope,
     TaintSource,
     ThreatPack,
@@ -25,7 +27,7 @@ from taintwall.types import (
     TrustLevel,
 )
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "AuthorizationDecision",
@@ -41,10 +43,12 @@ __all__ = [
     "SinkKind",
     "SkillScanReport",
     "SkillScanner",
+    "StagedFileRecord",
     "TaintEnvelope",
     "TaintFirewallEngine",
     "TaintSource",
     "TaintStore",
+    "TaintWallMCPProxy",
     "ThreatPack",
     "ThreatPattern",
     "TrustLevel",

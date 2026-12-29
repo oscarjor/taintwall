@@ -13,6 +13,7 @@ from taintwall.types import (
     SecretFingerprint,
     SensitivityLevel,
     SessionTaintState,
+    StagedFileRecord,
     TaintEnvelope,
     TaintSource,
     TrustLevel,
@@ -73,7 +74,19 @@ class TaintStore:
                     sha256 TEXT NOT NULL,
                     preview_redacted TEXT NOT NULL,
                     encoded_hashes_json TEXT NOT NULL,
+                    chunk_hashes_json TEXT NOT NULL DEFAULT '[]',
                     FOREIGN KEY (session_id) REFERENCES sessions(session_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS staged_files (
+                    normalized_path TEXT PRIMARY KEY,
+                    raw_path TEXT NOT NULL,
+                    origin_session_id TEXT NOT NULL,
+                    label TEXT NOT NULL DEFAULT 'STAGED_SECRET',
+                    min_integrity INTEGER NOT NULL,
+                    max_sensitivity INTEGER NOT NULL,
+                    fingerprint_ids_json TEXT NOT NULL DEFAULT '[]',
+                    staged_at TEXT NOT NULL
                 );
 
                 CREATE TABLE IF NOT EXISTS capability_tokens (
@@ -113,6 +126,15 @@ class TaintStore:
                 );
                 """
             )
+            # Backward-compatible migration for v0.1/v0.2 databases missing chunk_hashes_json
+            cols = {
+                str(r["name"])
+                for r in self._conn.execute("PRAGMA table_info(secret_fingerprints)").fetchall()
+            }
+            if "chunk_hashes_json" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE secret_fingerprints ADD COLUMN chunk_hashes_json TEXT NOT NULL DEFAULT '[]'"
+                )
 
     def get_or_create_session(
         self,
@@ -177,6 +199,7 @@ class TaintStore:
                 sha256=str(fp_row["sha256"]),
                 preview_redacted=str(fp_row["preview_redacted"]),
                 encoded_hashes=json.loads(str(fp_row["encoded_hashes_json"])),
+                chunk_hashes=json.loads(str(fp_row["chunk_hashes_json"])),
             )
             src_key = str(fp_row["source_id"]) if fp_row["source_id"] is not None else None
             fps_by_source.setdefault(src_key, []).append(fp)
@@ -251,8 +274,8 @@ class TaintStore:
                     """
                     INSERT OR IGNORE INTO secret_fingerprints (
                         fingerprint_id, session_id, source_id, label,
-                        sha256, preview_redacted, encoded_hashes_json
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                        sha256, preview_redacted, encoded_hashes_json, chunk_hashes_json
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         fp.fingerprint_id,
@@ -262,6 +285,7 @@ class TaintStore:
                         fp.sha256,
                         fp.preview_redacted,
                         json.dumps(fp.encoded_hashes),
+                        json.dumps(fp.chunk_hashes),
                     ),
                 )
             self._conn.execute(
@@ -409,6 +433,104 @@ class TaintStore:
             ).fetchall()
         return [AuthorizationDecision.model_validate_json(str(r["decision_json"])) for r in rows]
 
+    def record_staged_file(self, record: StagedFileRecord) -> None:
+        """Persist or tighten a workspace file tracked as STAGED_SECRET."""
+        existing = self.get_staged_file(record.normalized_path)
+        if existing is not None:
+            merged_integrity = TrustLevel(
+                min(int(existing.min_integrity), int(record.min_integrity))
+            )
+            merged_sensitivity = SensitivityLevel(
+                max(int(existing.max_sensitivity), int(record.max_sensitivity))
+            )
+            merged_fps = sorted(set(existing.fingerprint_ids) | set(record.fingerprint_ids))
+        else:
+            merged_integrity = record.min_integrity
+            merged_sensitivity = record.max_sensitivity
+            merged_fps = list(record.fingerprint_ids)
+
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO staged_files (
+                    normalized_path, raw_path, origin_session_id, label,
+                    min_integrity, max_sensitivity, fingerprint_ids_json, staged_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(normalized_path) DO UPDATE SET
+                    raw_path = excluded.raw_path,
+                    min_integrity = excluded.min_integrity,
+                    max_sensitivity = excluded.max_sensitivity,
+                    fingerprint_ids_json = excluded.fingerprint_ids_json,
+                    staged_at = excluded.staged_at
+                """,
+                (
+                    record.normalized_path,
+                    record.raw_path,
+                    record.origin_session_id,
+                    record.label,
+                    int(merged_integrity),
+                    int(merged_sensitivity),
+                    json.dumps(merged_fps),
+                    record.staged_at.isoformat(),
+                ),
+            )
+
+    def get_staged_file(self, normalized_path: str) -> StagedFileRecord | None:
+        """Retrieve a tracked STAGED_SECRET file record by canonical path."""
+        row = self._conn.execute(
+            "SELECT * FROM staged_files WHERE normalized_path = ?", (normalized_path,)
+        ).fetchone()
+        if row is None:
+            return None
+        return StagedFileRecord(
+            normalized_path=str(row["normalized_path"]),
+            raw_path=str(row["raw_path"]),
+            origin_session_id=str(row["origin_session_id"]),
+            label=str(row["label"]),
+            min_integrity=TrustLevel(int(row["min_integrity"])),
+            max_sensitivity=SensitivityLevel(int(row["max_sensitivity"])),
+            fingerprint_ids=json.loads(str(row["fingerprint_ids_json"])),
+            staged_at=datetime.fromisoformat(str(row["staged_at"])),
+        )
+
+    def list_staged_files(self) -> list[StagedFileRecord]:
+        """List all tracked STAGED_SECRET files."""
+        rows = self._conn.execute("SELECT * FROM staged_files ORDER BY staged_at DESC").fetchall()
+        return [
+            StagedFileRecord(
+                normalized_path=str(row["normalized_path"]),
+                raw_path=str(row["raw_path"]),
+                origin_session_id=str(row["origin_session_id"]),
+                label=str(row["label"]),
+                min_integrity=TrustLevel(int(row["min_integrity"])),
+                max_sensitivity=SensitivityLevel(int(row["max_sensitivity"])),
+                fingerprint_ids=json.loads(str(row["fingerprint_ids_json"])),
+                staged_at=datetime.fromisoformat(str(row["staged_at"])),
+            )
+            for row in rows
+        ]
+
+    def get_fingerprints_by_ids(self, fingerprint_ids: list[str]) -> list[SecretFingerprint]:
+        """Fetch stored zero-plaintext SecretFingerprints by IDs (for staged-file propagation)."""
+        if not fingerprint_ids:
+            return []
+        placeholders = ",".join("?" for _ in fingerprint_ids)
+        rows = self._conn.execute(
+            f"SELECT * FROM secret_fingerprints WHERE fingerprint_id IN ({placeholders})",
+            tuple(fingerprint_ids),
+        ).fetchall()
+        return [
+            SecretFingerprint(
+                fingerprint_id=str(r["fingerprint_id"]),
+                label=str(r["label"]),
+                sha256=str(r["sha256"]),
+                preview_redacted=str(r["preview_redacted"]),
+                encoded_hashes=json.loads(str(r["encoded_hashes_json"])),
+                chunk_hashes=json.loads(str(r["chunk_hashes_json"])),
+            )
+            for r in rows
+        ]
+
     def audit_summary(self) -> dict[str, object]:
         """Return an aggregate summary across all persisted sessions and decisions."""
         sess_count = int(self._conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0])
@@ -419,8 +541,10 @@ class TaintStore:
         handoff_count = int(
             self._conn.execute("SELECT COUNT(*) FROM handoff_lineage").fetchone()[0]
         )
+        staged_count = int(self._conn.execute("SELECT COUNT(*) FROM staged_files").fetchone()[0])
         return {
             "sessions_tracked": sess_count,
             "decisions_by_verdict": verdict_counts,
             "handoffs_recorded": handoff_count,
+            "staged_secret_files": staged_count,
         }

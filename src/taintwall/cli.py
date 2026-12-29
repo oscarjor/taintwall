@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import shlex
 import sys
 from pathlib import Path
 from typing import cast
@@ -17,6 +18,7 @@ from taintwall.hooks.runner import (
     run_claude_pre_tool_hook,
     run_staged_scan_hook,
 )
+from taintwall.mcp.proxy import PoisonedToolAction, TaintWallMCPProxy, UpstreamTrustMode
 from taintwall.mcp.server import TaintWallMCPServer
 from taintwall.packs.registry import PackRegistry
 from taintwall.policy import TaintFirewallEngine
@@ -117,7 +119,7 @@ def _cmd_packs_list(_args: argparse.Namespace) -> int:
 
 
 def _cmd_demo(_args: argparse.Namespace) -> int:
-    print("=== TaintWall v0.1 Deterministic Information-Flow Firewall Demo ===\n")
+    print(f"=== TaintWall v{__version__} Deterministic Information-Flow Firewall Demo ===\n")
     store = TaintStore(":memory:")
     try:
         engine = TaintFirewallEngine(store, workspace_root="/workspace/app")
@@ -235,6 +237,29 @@ def _cmd_mcp_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_mcp_proxy(args: argparse.Namespace) -> int:
+    upstream_cmd = list(args.upstream_cmd)
+    if upstream_cmd and upstream_cmd[0] == "--":
+        upstream_cmd = upstream_cmd[1:]
+    if not upstream_cmd:
+        print(
+            "Error: specify an upstream MCP server command after `--`, e.g.:\n"
+            "  taintwall mcp proxy -- npx -y @modelcontextprotocol/server-fetch",
+            file=sys.stderr,
+        )
+        return 1
+
+    proxy = TaintWallMCPProxy(
+        upstream_cmd,
+        db_path=args.db,
+        session_id=args.session,
+        workspace_root=args.workspace,
+        on_poisoned_tool=cast(PoisonedToolAction, args.on_poisoned_tool),
+        trust_upstream=cast(UpstreamTrustMode, args.trust_upstream),
+    )
+    return proxy.run()
+
+
 def _cmd_hook_check(args: argparse.Namespace) -> int:
     if args.claude_pre_tool_stdin:
         raw = sys.stdin.read()
@@ -269,12 +294,20 @@ def _cmd_hook_check(args: argparse.Namespace) -> int:
 
 
 def _cmd_hook_install(args: argparse.Namespace) -> int:
+    proxy_cmd = shlex.split(args.proxy_cmd) if args.proxy_cmd else None
     dest = install_hook(
         target=cast(HookTarget, args.target),
         repo_path=args.repo,
         output_path=args.output,
+        proxy_name=args.proxy_name,
+        proxy_cmd=proxy_cmd,
     )
     print(f"Installed TaintWall hook for {args.target} -> {dest}")
+    if args.target in {"cursor", "codex", "gemini-cli", "claude-code"} and not proxy_cmd:
+        print(
+            "Tip: wrap any third-party MCP server transparently with:\n"
+            '  "command": "taintwall", "args": ["mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-fetch"]'
+        )
     return 0
 
 
@@ -352,13 +385,41 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench_run.set_defaults(func=_cmd_benchmark_run)
 
     # mcp
-    p_mcp = sub.add_parser("mcp", help="Run the zero-dependency MCP stdio server")
+    p_mcp = sub.add_parser(
+        "mcp", help="Run the zero-dependency MCP stdio server or transparent firewall proxy"
+    )
     mcp_sub = p_mcp.add_subparsers(dest="mcp_cmd", required=True)
     p_mcp_serve = mcp_sub.add_parser("serve", help="Start JSON-RPC 2.0 MCP stdio server")
     p_mcp_serve.add_argument("--db", default=".taintwall/taintwall.db", help="SQLite DB path")
     p_mcp_serve.add_argument("--session", default="default", help="Default session ID")
     p_mcp_serve.add_argument("--workspace", default=".", help="Workspace root directory")
     p_mcp_serve.set_defaults(func=_cmd_mcp_serve)
+
+    p_mcp_proxy = mcp_sub.add_parser(
+        "proxy",
+        help="Transparently firewall any stdio MCP server (tools/list scan + pre/post tools/call enforcement)",
+    )
+    p_mcp_proxy.add_argument("--db", default=".taintwall/taintwall.db", help="SQLite DB path")
+    p_mcp_proxy.add_argument("--session", default="default", help="Session ID")
+    p_mcp_proxy.add_argument("--workspace", default=".", help="Workspace root directory")
+    p_mcp_proxy.add_argument(
+        "--on-poisoned-tool",
+        choices=["block", "redact"],
+        default="block",
+        help="Action when tools/list contains a poisoned tool description (default: block)",
+    )
+    p_mcp_proxy.add_argument(
+        "--trust-upstream",
+        choices=["external", "internal"],
+        default="external",
+        help="Default trust classification for unclassified upstream tools (default: external)",
+    )
+    p_mcp_proxy.add_argument(
+        "upstream_cmd",
+        nargs=argparse.REMAINDER,
+        help="Upstream MCP server command after `--` (e.g. -- npx -y @modelcontextprotocol/server-fetch)",
+    )
+    p_mcp_proxy.set_defaults(func=_cmd_mcp_proxy)
 
     # hook
     p_hook = sub.add_parser("hook", help="Run or install coding-agent and git security hooks")
@@ -389,6 +450,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_hook_install.add_argument("--repo", default=".")
     p_hook_install.add_argument("--output", default=None)
+    p_hook_install.add_argument(
+        "--proxy-name",
+        default=None,
+        help="Optional MCP server key name when generating a transparent proxy entry",
+    )
+    p_hook_install.add_argument(
+        "--proxy-cmd",
+        default=None,
+        help='Optional upstream MCP command to wrap via `taintwall mcp proxy -- ...` (e.g. "npx -y @modelcontextprotocol/server-fetch")',
+    )
     p_hook_install.set_defaults(func=_cmd_hook_install)
 
     return parser
