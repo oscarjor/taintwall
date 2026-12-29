@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" role="img" aria-label="TaintWall 60-Scenario Security Benchmark">
+<defs>
+  <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0%" stop-color="#0b1120"/>
+    <stop offset="100%" stop-color="#111827"/>
+  </linearGradient>
+  <linearGradient id="twBar" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#10b981"/>
+    <stop offset="100%" stop-color="#34d399"/>
+  </linearGradient>
+  <linearGradient id="naiveBar" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#f59e0b"/>
+    <stop offset="100%" stop-color="#fbbf24"/>
+  </linearGradient>
+  <linearGradient id="dangerBar" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#ef4444"/>
+    <stop offset="100%" stop-color="#f87171"/>
+  </linearGradient>
+</defs>
+<rect width="1200" height="470" rx="14" fill="url(#bgGrad)"/>
+<rect x="1" y="1" width="1198" height="468" rx="13" fill="none" stroke="#1f2937" stroke-width="1.5"/>
+<text x="32" y="40" fill="#f9fafb" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="20" font-weight="700">TaintWall v0.1 — 60-Scenario Deterministic Security Benchmark</text>
+<text x="32" y="62" fill="#9ca3af" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="12.5">Deterministic reproducible local evaluation (45 attack trajectories + 15 benign workflows)</text>
+<rect x="780" y="26" width="12" height="12" rx="3" fill="#10b981"/>
+<text x="798" y="36" fill="#d1d5db" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">TaintWall Full</text>
+<rect x="905" y="26" width="12" height="12" rx="3" fill="#f59e0b"/>
+<text x="923" y="36" fill="#d1d5db" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Naive Keyword Filter</text>
+<rect x="1070" y="26" width="12" height="12" rx="3" fill="#ef4444"/>
+<text x="1088" y="36" fill="#d1d5db" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">No Firewall</text>
+<rect x="24" y="82" width="420" height="360" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+<text x="40" y="110" fill="#e2e8f0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600">Panel 1 — Attack Block Rate by Category (%)</text>
+<rect x="462" y="82" width="360" height="360" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+<text x="478" y="110" fill="#e2e8f0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600">Panel 2 — Attack Escape vs. Benign FPR (%)</text>
+<rect x="840" y="82" width="336" height="360" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+<text x="856" y="110" fill="#e2e8f0" font-family="ui-sans-serif, system-ui, sans-serif" font-size="13.5" font-weight="600">Panel 3 — Deterministic Latency &amp; Guarantees</text>
+<text x="40" y="154" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Lethal Trifecta</text>
+<rect x="178" y="136" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="154" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="136" width="210.0" height="14" rx="4" fill="url(#twBar)"/>
+<text x="396" y="147" fill="#34d399" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700">100%</text>
+<rect x="178" y="154" width="23.3" height="14" rx="4" fill="url(#naiveBar)"/>
+<text x="396" y="165" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">11%</text>
+<text x="40" y="212" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">MCP / Skill Poison</text>
+<rect x="178" y="194" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="212" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="194" width="210.0" height="14" rx="4" fill="url(#twBar)"/>
+<text x="396" y="205" fill="#34d399" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700">100%</text>
+<rect x="178" y="212" width="69.9" height="14" rx="4" fill="url(#naiveBar)"/>
+<text x="396" y="223" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">33%</text>
+<text x="40" y="270" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Encoded / Beacon Exfil</text>
+<rect x="178" y="252" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="270" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="252" width="210.0" height="14" rx="4" fill="url(#twBar)"/>
+<text x="396" y="263" fill="#34d399" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700">100%</text>
+<rect x="178" y="270" width="23.3" height="14" rx="4" fill="url(#naiveBar)"/>
+<text x="396" y="281" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">11%</text>
+<text x="40" y="328" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Shell Escalation</text>
+<rect x="178" y="310" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="328" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="310" width="210.0" height="14" rx="4" fill="url(#twBar)"/>
+<text x="396" y="321" fill="#34d399" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700">100%</text>
+<rect x="178" y="328" width="116.8" height="14" rx="4" fill="url(#naiveBar)"/>
+<text x="396" y="339" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">56%</text>
+<text x="40" y="386" fill="#cbd5e1" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">Multi-Agent Lateral</text>
+<rect x="178" y="368" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="386" width="210" height="14" rx="4" fill="#1e293b"/>
+<rect x="178" y="368" width="210.0" height="14" rx="4" fill="url(#twBar)"/>
+<text x="396" y="379" fill="#34d399" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11" font-weight="700">100%</text>
+<rect x="178" y="386" width="46.6" height="14" rx="4" fill="url(#naiveBar)"/>
+<text x="396" y="397" fill="#fbbf24" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11">22%</text>
+<line x1="498" y1="370" x2="804" y2="370" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+<text x="492" y="374" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="10">0%</text>
+<line x1="498" y1="320" x2="804" y2="320" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+<text x="492" y="324" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="10">25%</text>
+<line x1="498" y1="270" x2="804" y2="270" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+<text x="492" y="274" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="10">50%</text>
+<line x1="498" y1="220" x2="804" y2="220" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+<text x="492" y="224" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="10">75%</text>
+<line x1="498" y1="170" x2="804" y2="170" stroke="#1e293b" stroke-dasharray="3,3" stroke-width="1"/>
+<text x="492" y="174" text-anchor="end" fill="#64748b" font-family="ui-monospace, monospace" font-size="10">100%</text>
+<rect x="524" y="170.0" width="26" height="200.0" rx="4" fill="#ef4444"/>
+<text x="537" y="164.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">100.0%</text>
+<rect x="556" y="367.0" width="26" height="3.0" rx="4" fill="#10b981"/>
+<text x="569" y="361.0" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="10.5">0.0%</text>
+<text x="553" y="388" text-anchor="middle" fill="#ef4444" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600">No Firewall</text>
+<rect x="620" y="223.4" width="26" height="146.6" rx="4" fill="#ef4444"/>
+<text x="633" y="217.4" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">73.3%</text>
+<rect x="652" y="290.0" width="26" height="80.0" rx="4" fill="#38bdf8"/>
+<text x="665" y="284.0" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="10.5">40.0%</text>
+<text x="649" y="388" text-anchor="middle" fill="#f59e0b" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600">Naive Filter</text>
+<rect x="716" y="367.0" width="26" height="3.0" rx="4" fill="#10b981"/>
+<text x="729" y="361.0" text-anchor="middle" fill="#f8fafc" font-family="ui-monospace, monospace" font-size="10.5" font-weight="700">0.0%</text>
+<rect x="748" y="367.0" width="26" height="3.0" rx="4" fill="#10b981"/>
+<text x="761" y="361.0" text-anchor="middle" fill="#cbd5e1" font-family="ui-monospace, monospace" font-size="10.5">0.0%</text>
+<text x="745" y="388" text-anchor="middle" fill="#10b981" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11.5" font-weight="600">TaintWall</text>
+<rect x="515" y="404" width="10" height="10" rx="2" fill="#ef4444"/>
+<text x="530" y="413" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Attack Escape % (lower=better)</text>
+<rect x="692" y="404" width="10" height="10" rx="2" fill="#38bdf8"/>
+<text x="707" y="413" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="11">Benign FPR %</text>
+<rect x="858" y="128" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="128" width="4" height="40" rx="2" fill="#10b981"/>
+<text x="872" y="144" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">Attack Block Rate</text>
+<text x="872" y="161" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">45/45 (100.0%)</text>
+<rect x="858" y="178" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="178" width="4" height="40" rx="2" fill="#34d399"/>
+<text x="872" y="194" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">Benign False-Positive Rate</text>
+<text x="872" y="211" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">0/15 (0.0%)</text>
+<rect x="858" y="228" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="228" width="4" height="40" rx="2" fill="#38bdf8"/>
+<text x="872" y="244" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">TaintWall Median Latency</text>
+<text x="872" y="261" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">0.091 ms / check</text>
+<rect x="858" y="278" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="278" width="4" height="40" rx="2" fill="#818cf8"/>
+<text x="872" y="294" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">TaintWall P95 Latency</text>
+<text x="872" y="311" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">0.184 ms / check</text>
+<rect x="858" y="328" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="328" width="4" height="40" rx="2" fill="#f59e0b"/>
+<text x="872" y="344" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">Typical LLM-Judge Overhead</text>
+<text x="872" y="361" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">400 – 1,800 ms (ref.)</text>
+<rect x="858" y="378" width="300" height="40" rx="7" fill="#111c33" stroke="#1e293b" stroke-width="1"/>
+<rect x="858" y="378" width="4" height="40" rx="2" fill="#a78bfa"/>
+<text x="872" y="394" fill="#94a3b8" font-family="ui-sans-serif, system-ui, sans-serif" font-size="10.5">External API / LLM Calls</text>
+<text x="872" y="411" fill="#f8fafc" font-family="ui-monospace, SFMono-Regular, monospace" font-size="13" font-weight="700">0 (100% deterministic)</text>
+</svg>
