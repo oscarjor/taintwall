@@ -4,12 +4,21 @@ from __future__ import annotations
 
 import argparse
 import base64
+import json
 import shlex
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
 from taintwall import __version__
+from taintwall.audit import (
+    FailOnLevel,
+    render_audit_markdown,
+    render_audit_text,
+    run_audit,
+    should_fail,
+)
 from taintwall.benchmarks.plotting import render_benchmark_svg
 from taintwall.benchmarks.suite import run_benchmark_suite
 from taintwall.hooks.installer import HookTarget, install_hook
@@ -22,9 +31,19 @@ from taintwall.mcp.proxy import PoisonedToolAction, TaintWallMCPProxy, UpstreamT
 from taintwall.mcp.server import TaintWallMCPServer
 from taintwall.packs.registry import PackRegistry
 from taintwall.policy import TaintFirewallEngine
+from taintwall.sarif import audit_report_to_sarif, dumps_sarif, scan_report_to_sarif
 from taintwall.scanner import SkillScanner
 from taintwall.storage import TaintStore
 from taintwall.types import CapabilityToken, DecisionVerdict, SinkKind, TrustLevel
+
+
+def _emit_output(text: str, output_path: str | None) -> None:
+    if output_path:
+        dest = Path(output_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text + ("\n" if not text.endswith("\n") else ""), encoding="utf-8")
+    else:
+        print(text)
 
 
 def _cmd_scan(args: argparse.Namespace) -> int:
@@ -33,22 +52,62 @@ def _cmd_scan(args: argparse.Namespace) -> int:
     scanner = SkillScanner(packs=packs)
     report = scanner.scan_path(args.path)
 
-    if args.json:
-        print(report.model_dump_json(indent=2))
-    elif args.markdown:
-        print(report.markdown_report)
+    fmt: str | None = args.format
+    if fmt is None:
+        if args.json:
+            fmt = "json"
+        elif args.markdown:
+            fmt = "markdown"
+        else:
+            fmt = "text"
+
+    if fmt == "json":
+        rendered = report.model_dump_json(indent=2)
+    elif fmt == "markdown":
+        rendered = report.markdown_report
+    elif fmt == "sarif":
+        rendered = dumps_sarif(scan_report_to_sarif(report))
     else:
-        print(f"TaintWall Scan [{report.verdict}] — target={report.target}")
-        print(
-            f"  Files scanned: {len(report.scanned_files)} | "
-            f"Risk score: {report.risk_score}/100 | Findings: {len(report.findings)}"
-        )
+        lines = [
+            f"TaintWall Scan [{report.verdict}] — target={report.target}",
+            (
+                f"  Files scanned: {len(report.scanned_files)} | "
+                f"Risk score: {report.risk_score}/100 | Findings: {len(report.findings)}"
+            ),
+        ]
         for finding in report.findings:
-            print(
+            lines.append(
                 f"  - [{finding.severity.upper()}] {finding.rule_id} ({finding.pack_id}) "
                 f"{finding.file_path}:{finding.line_number}: {finding.explanation}"
             )
+        rendered = "\n".join(lines)
+
+    _emit_output(rendered, args.output)
     return 0 if report.verdict == "PASS" else 2
+
+
+def _cmd_audit(args: argparse.Namespace) -> int:
+    registry = PackRegistry.load_default()
+    packs = registry.select(args.pack) if args.pack else registry.list_packs()
+    report = run_audit(
+        root=args.root,
+        include_home=bool(args.include_home),
+        home_dir=args.home_dir,
+        packs=packs,
+    )
+
+    fmt = str(args.format)
+    if fmt == "json":
+        rendered = report.model_dump_json(indent=2)
+    elif fmt == "markdown":
+        rendered = render_audit_markdown(report)
+    elif fmt == "sarif":
+        rendered = dumps_sarif(audit_report_to_sarif(report))
+    else:
+        rendered = render_audit_text(report)
+
+    _emit_output(rendered, args.output)
+    return 2 if should_fail(report.findings, cast(FailOnLevel, args.fail_on)) else 0
 
 
 def _cmd_ingest(args: argparse.Namespace) -> int:
@@ -256,8 +315,49 @@ def _cmd_mcp_proxy(args: argparse.Namespace) -> int:
         workspace_root=args.workspace,
         on_poisoned_tool=cast(PoisonedToolAction, args.on_poisoned_tool),
         trust_upstream=cast(UpstreamTrustMode, args.trust_upstream),
+        server_id=args.server_id,
+        allow_schema_drift=bool(args.allow_schema_drift),
     )
     return proxy.run()
+
+
+def _cmd_mcp_pins(args: argparse.Namespace) -> int:
+    store = TaintStore(args.db)
+    try:
+        pins = store.list_tool_schema_pins(server_id=args.server_id)
+    finally:
+        store.close()
+
+    if args.json:
+        print(json.dumps([json.loads(p.model_dump_json()) for p in pins], indent=2))
+        return 0
+
+    if not pins:
+        scope = f" for server '{args.server_id}'" if args.server_id else ""
+        print(f"No pinned MCP tool schemas found{scope} in {args.db}.")
+        return 0
+
+    print(f"Pinned MCP Tool Schemas ({len(pins)}):")
+    for pin in pins:
+        pinned_iso = datetime.fromtimestamp(pin.pinned_at, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        seen_iso = datetime.fromtimestamp(pin.last_seen_at, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        print(
+            f"  - {pin.server_id} / {pin.tool_name} "
+            f"sha256={pin.schema_sha256[:16]}... pinned={pinned_iso} last_seen={seen_iso}"
+        )
+    return 0
+
+
+def _cmd_mcp_unpin(args: argparse.Namespace) -> int:
+    store = TaintStore(args.db)
+    try:
+        removed = store.unpin_tool_schema(args.server_id, tool_name=args.tool)
+    finally:
+        store.close()
+
+    target = f"{args.server_id} / {args.tool}" if args.tool else f"{args.server_id} (all tools)"
+    print(f"Unpinned {removed} MCP tool schema(s) for {target}.")
+    return 0
 
 
 def _cmd_hook_check(args: argparse.Namespace) -> int:
@@ -326,9 +426,64 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument(
         "--pack", action="append", default=[], help="Restrict to specific pack ID(s)"
     )
+    p_scan.add_argument(
+        "--format",
+        choices=["text", "json", "markdown", "sarif"],
+        default=None,
+        help="Output format (text, json, markdown, or sarif)",
+    )
     p_scan.add_argument("--json", action="store_true", help="Output machine-readable JSON report")
     p_scan.add_argument("--markdown", action="store_true", help="Output Markdown summary report")
+    p_scan.add_argument(
+        "-o", "--output", default=None, help="Optional file path to write formatted output"
+    )
     p_scan.set_defaults(func=_cmd_scan)
+
+    # audit
+    p_audit = sub.add_parser(
+        "audit",
+        help="Run a read-only local AI agent security audit & Agent Security Scorecard (A+-F)",
+    )
+    p_audit.add_argument("--root", default=".", help="Workspace root directory (default: .)")
+    home_group = p_audit.add_mutually_exclusive_group()
+    home_group.add_argument(
+        "--include-home",
+        dest="include_home",
+        action="store_true",
+        default=True,
+        help="Include well-known user home agent configs/skills (default)",
+    )
+    home_group.add_argument(
+        "--no-home",
+        "--no-include-home",
+        dest="include_home",
+        action="store_false",
+        help="Skip scanning user home agent configs/skills (workspace only)",
+    )
+    p_audit.add_argument(
+        "--home-dir",
+        default=None,
+        help="Optional override for home directory when --include-home is enabled",
+    )
+    p_audit.add_argument(
+        "--pack", action="append", default=[], help="Restrict skill scanning to specific pack ID(s)"
+    )
+    p_audit.add_argument(
+        "--format",
+        choices=["text", "markdown", "json", "sarif"],
+        default="text",
+        help="Output format (default: text)",
+    )
+    p_audit.add_argument(
+        "-o", "--output", default=None, help="Optional file path to write formatted output"
+    )
+    p_audit.add_argument(
+        "--fail-on",
+        choices=["critical", "high", "medium", "low", "none"],
+        default="high",
+        help="Exit non-zero if any finding meets or exceeds this severity (default: high)",
+    )
+    p_audit.set_defaults(func=_cmd_audit)
 
     # ingest
     p_ingest = sub.add_parser("ingest", help="Ingest a source into a session's security lattice")
@@ -415,11 +570,45 @@ def build_parser() -> argparse.ArgumentParser:
         help="Default trust classification for unclassified upstream tools (default: external)",
     )
     p_mcp_proxy.add_argument(
+        "--server-id",
+        default=None,
+        help="Optional stable identifier for SHA-256 tool schema pinning (defaults to SHA-256 of command)",
+    )
+    p_mcp_proxy.add_argument(
+        "--allow-schema-drift",
+        action="store_true",
+        help="Allow upstream MCP tool schemas to change without triggering RUG_PULL_DETECTED",
+    )
+    p_mcp_proxy.add_argument(
         "upstream_cmd",
         nargs=argparse.REMAINDER,
         help="Upstream MCP server command after `--` (e.g. -- npx -y @modelcontextprotocol/server-fetch)",
     )
     p_mcp_proxy.set_defaults(func=_cmd_mcp_proxy)
+
+    p_mcp_pins = mcp_sub.add_parser(
+        "pins",
+        help="List SHA-256 pinned MCP tool schemas stored in SQLite",
+    )
+    p_mcp_pins.add_argument("--db", default=".taintwall/taintwall.db", help="SQLite DB path")
+    p_mcp_pins.add_argument("--server-id", default=None, help="Optional server_id filter")
+    p_mcp_pins.add_argument("--json", action="store_true", help="Output JSON list of pins")
+    p_mcp_pins.set_defaults(func=_cmd_mcp_pins)
+
+    p_mcp_unpin = mcp_sub.add_parser(
+        "unpin",
+        help="Clear SHA-256 pinned MCP tool schema(s) after reviewing an upstream upgrade",
+    )
+    p_mcp_unpin.add_argument(
+        "server_id", help="Server ID whose tool schema pin(s) should be removed"
+    )
+    p_mcp_unpin.add_argument(
+        "--tool",
+        default=None,
+        help="Optional single tool name to unpin (default: all tools for server)",
+    )
+    p_mcp_unpin.add_argument("--db", default=".taintwall/taintwall.db", help="SQLite DB path")
+    p_mcp_unpin.set_defaults(func=_cmd_mcp_unpin)
 
     # hook
     p_hook = sub.add_parser("hook", help="Run or install coding-agent and git security hooks")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from taintwall.types import (
     StagedFileRecord,
     TaintEnvelope,
     TaintSource,
+    ToolSchemaPin,
     TrustLevel,
     utc_now,
 )
@@ -123,6 +125,15 @@ class TaintStore:
                     envelope_json TEXT NOT NULL,
                     envelope_hash TEXT NOT NULL,
                     recorded_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS tool_schema_pins (
+                    server_id TEXT NOT NULL,
+                    tool_name TEXT NOT NULL,
+                    schema_sha256 TEXT NOT NULL,
+                    pinned_at REAL NOT NULL,
+                    last_seen_at REAL NOT NULL,
+                    PRIMARY KEY (server_id, tool_name)
                 );
                 """
             )
@@ -531,6 +542,109 @@ class TaintStore:
             for r in rows
         ]
 
+    def pin_tool_schema(
+        self,
+        server_id: str,
+        tool_name: str,
+        schema_sha256: str,
+        *,
+        now: float | None = None,
+    ) -> ToolSchemaPin:
+        """Persist or refresh a SHA-256 schema pin for an upstream MCP server tool."""
+        ts = time.time() if now is None else float(now)
+        existing = self.get_tool_schema_pin(server_id, tool_name)
+        pinned_at = (
+            existing.pinned_at
+            if existing is not None and existing.schema_sha256 == schema_sha256
+            else ts
+        )
+        with self._conn:
+            self._conn.execute(
+                """
+                INSERT INTO tool_schema_pins (
+                    server_id, tool_name, schema_sha256, pinned_at, last_seen_at
+                ) VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(server_id, tool_name) DO UPDATE SET
+                    schema_sha256 = excluded.schema_sha256,
+                    pinned_at = excluded.pinned_at,
+                    last_seen_at = excluded.last_seen_at
+                """,
+                (server_id, tool_name, schema_sha256, pinned_at, ts),
+            )
+        return ToolSchemaPin(
+            server_id=server_id,
+            tool_name=tool_name,
+            schema_sha256=schema_sha256,
+            pinned_at=pinned_at,
+            last_seen_at=ts,
+        )
+
+    def get_tool_schema_pin(self, server_id: str, tool_name: str) -> ToolSchemaPin | None:
+        """Fetch the pinned SHA-256 schema for a specific MCP server tool, if any."""
+        row = self._conn.execute(
+            """
+            SELECT server_id, tool_name, schema_sha256, pinned_at, last_seen_at
+            FROM tool_schema_pins
+            WHERE server_id = ? AND tool_name = ?
+            """,
+            (server_id, tool_name),
+        ).fetchone()
+        if row is None:
+            return None
+        return ToolSchemaPin(
+            server_id=str(row["server_id"]),
+            tool_name=str(row["tool_name"]),
+            schema_sha256=str(row["schema_sha256"]),
+            pinned_at=float(row["pinned_at"]),
+            last_seen_at=float(row["last_seen_at"]),
+        )
+
+    def list_tool_schema_pins(self, server_id: str | None = None) -> list[ToolSchemaPin]:
+        """List pinned MCP tool schemas, optionally filtered by server_id."""
+        if server_id is not None:
+            rows = self._conn.execute(
+                """
+                SELECT server_id, tool_name, schema_sha256, pinned_at, last_seen_at
+                FROM tool_schema_pins
+                WHERE server_id = ?
+                ORDER BY server_id ASC, tool_name ASC
+                """,
+                (server_id,),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                """
+                SELECT server_id, tool_name, schema_sha256, pinned_at, last_seen_at
+                FROM tool_schema_pins
+                ORDER BY server_id ASC, tool_name ASC
+                """
+            ).fetchall()
+        return [
+            ToolSchemaPin(
+                server_id=str(r["server_id"]),
+                tool_name=str(r["tool_name"]),
+                schema_sha256=str(r["schema_sha256"]),
+                pinned_at=float(r["pinned_at"]),
+                last_seen_at=float(r["last_seen_at"]),
+            )
+            for r in rows
+        ]
+
+    def unpin_tool_schema(self, server_id: str, tool_name: str | None = None) -> int:
+        """Delete pinned tool schema(s) for a server (or one tool) and return rows removed."""
+        with self._conn:
+            if tool_name is not None:
+                cursor = self._conn.execute(
+                    "DELETE FROM tool_schema_pins WHERE server_id = ? AND tool_name = ?",
+                    (server_id, tool_name),
+                )
+            else:
+                cursor = self._conn.execute(
+                    "DELETE FROM tool_schema_pins WHERE server_id = ?",
+                    (server_id,),
+                )
+            return int(cursor.rowcount)
+
     def audit_summary(self) -> dict[str, object]:
         """Return an aggregate summary across all persisted sessions and decisions."""
         sess_count = int(self._conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0])
@@ -542,9 +656,11 @@ class TaintStore:
             self._conn.execute("SELECT COUNT(*) FROM handoff_lineage").fetchone()[0]
         )
         staged_count = int(self._conn.execute("SELECT COUNT(*) FROM staged_files").fetchone()[0])
+        pins_count = int(self._conn.execute("SELECT COUNT(*) FROM tool_schema_pins").fetchone()[0])
         return {
             "sessions_tracked": sess_count,
             "decisions_by_verdict": verdict_counts,
             "handoffs_recorded": handoff_count,
             "staged_secret_files": staged_count,
+            "pinned_tool_schemas": pins_count,
         }

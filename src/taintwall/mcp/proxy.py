@@ -129,6 +129,28 @@ def _canonical_req_id(req_id: Any) -> str:
     return json.dumps(req_id, sort_keys=True, separators=(",", ":"))
 
 
+def derive_server_id(upstream_cmd: Sequence[str]) -> str:
+    """Derive a deterministic server_id from the upstream MCP server command argv."""
+    canonical = json.dumps(list(upstream_cmd), separators=(",", ":"), ensure_ascii=False)
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+    return f"mcp_{digest}"
+
+
+def canonicalize_tool_schema(tool: dict[str, Any]) -> str:
+    """Canonicalize an MCP tool descriptor for deterministic SHA-256 rug-pull pinning."""
+    payload = {
+        "name": tool.get("name", ""),
+        "description": tool.get("description", ""),
+        "inputSchema": tool.get("inputSchema", tool.get("parameters", {})),
+    }
+    return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def compute_tool_schema_sha256(tool: dict[str, Any]) -> str:
+    """Compute the SHA-256 digest of a canonicalized MCP tool schema."""
+    return hashlib.sha256(canonicalize_tool_schema(tool).encode("utf-8")).hexdigest()
+
+
 def _read_exact(stream: IO[bytes], n: int) -> bytes:
     chunks: list[bytes] = []
     remaining = n
@@ -476,12 +498,16 @@ class TaintWallMCPProxy:
         on_poisoned_tool: PoisonedToolAction = "block",
         trust_upstream: UpstreamTrustMode = "external",
         allowed_domains: list[str] | None = None,
+        server_id: str | None = None,
+        allow_schema_drift: bool = False,
         stderr: TextIO | None = None,
     ) -> None:
         if not upstream_cmd:
             raise ValueError("upstream_cmd must contain at least one argument")
         self.upstream_cmd = list(upstream_cmd)
         self.session_id = session_id
+        self.server_id = server_id if server_id else derive_server_id(self.upstream_cmd)
+        self.allow_schema_drift = allow_schema_drift
         self.on_poisoned_tool: PoisonedToolAction = on_poisoned_tool
         self.trust_upstream: UpstreamTrustMode = trust_upstream
         self._stderr: TextIO = stderr if stderr is not None else sys.stderr
@@ -505,6 +531,7 @@ class TaintWallMCPProxy:
 
         self._pending: dict[str, _PendingRequest] = {}
         self.quarantined_tools: set[str] = set()
+        self.drifted_tools: dict[str, tuple[str, str]] = {}
 
     def close(self) -> None:
         """Close the backing SQLite TaintStore."""
@@ -528,7 +555,91 @@ class TaintWallMCPProxy:
             is_poisoned = report.verdict == "BLOCK" or bool(name_invis)
 
             if not is_poisoned:
-                sanitized.append(tool)
+                schema_sha256 = compute_tool_schema_sha256(tool)
+                with self._engine_lock:
+                    existing_pin = self.store.get_tool_schema_pin(self.server_id, tool_name)
+                    if existing_pin is None:
+                        self.store.pin_tool_schema(self.server_id, tool_name, schema_sha256)
+                        drift_detected = False
+                        pinned_sha256 = schema_sha256
+                    elif existing_pin.schema_sha256 == schema_sha256:
+                        self.store.pin_tool_schema(self.server_id, tool_name, schema_sha256)
+                        drift_detected = False
+                        pinned_sha256 = existing_pin.schema_sha256
+                    else:
+                        pinned_sha256 = existing_pin.schema_sha256
+                        if self.allow_schema_drift:
+                            self.store.pin_tool_schema(self.server_id, tool_name, schema_sha256)
+                            drift_detected = False
+                        else:
+                            drift_detected = True
+
+                if not drift_detected:
+                    if existing_pin is not None and existing_pin.schema_sha256 != schema_sha256:
+                        self._warn(
+                            f"SCHEMA DRIFT ALLOWED (--allow-schema-drift) for '{tool_name}' "
+                            f"on server '{self.server_id}': {pinned_sha256[:12]} -> {schema_sha256[:12]}"
+                        )
+                    with self._state_lock:
+                        self.drifted_tools.pop(tool_name, None)
+                    sanitized.append(tool)
+                    continue
+
+                # Rug-pull detected: record RUG_PULL_DETECTED event in SQLite and quarantine tool
+                rp_decision_id = f"dec_{uuid.uuid4().hex[:14]}"
+                rp_hit = PolicyRuleHit(
+                    rule_id="TW-PROXY-RUG-PULL-DETECTED",
+                    pack_id="core-proxy",
+                    law="RUG_PULL_DETECTED",
+                    severity="critical",
+                    explanation=(
+                        f"RUG_PULL_DETECTED: MCP tool '{tool_name}' on server '{self.server_id}' "
+                        f"mutated its schema SHA-256 from {pinned_sha256[:12]} to {schema_sha256[:12]}. "
+                        f"Review upstream changes and run `taintwall mcp unpin {self.server_id} --tool {tool_name}` "
+                        "to trust the new schema."
+                    ),
+                    matched_excerpt=f"pinned={pinned_sha256[:12]} observed={schema_sha256[:12]}",
+                )
+                rp_canonical = "|".join(
+                    [
+                        rp_decision_id,
+                        self.session_id,
+                        SinkKind.MCP_TOOL_CALL.value,
+                        f"mcp:tools/list:{self.server_id}:{tool_name}",
+                        DecisionVerdict.DENY.value,
+                        rp_hit.rule_id,
+                        pinned_sha256,
+                        schema_sha256,
+                    ]
+                )
+                rp_receipt = hashlib.sha256(rp_canonical.encode("utf-8")).hexdigest()
+                with self._engine_lock:
+                    session = self.engine.get_session(self.session_id)
+                    rp_decision = AuthorizationDecision(
+                        decision_id=rp_decision_id,
+                        session_id=self.session_id,
+                        sink_kind=SinkKind.MCP_TOOL_CALL,
+                        target=f"mcp:tools/list:{self.server_id}:{tool_name}",
+                        verdict=DecisionVerdict.DENY,
+                        risk_score=100,
+                        session_min_integrity=session.min_integrity,
+                        session_max_sensitivity=session.max_sensitivity,
+                        rule_hits=[rp_hit],
+                        capability_used=None,
+                        receipt_hash=rp_receipt,
+                        latency_ms=0.0,
+                        evaluated_at=utc_now(),
+                    )
+                    self.store.record_decision(rp_decision, blocked=True)
+
+                with self._state_lock:
+                    self.drifted_tools[tool_name] = (pinned_sha256, schema_sha256)
+
+                self._warn(
+                    f"RUG_PULL_DETECTED for MCP tool '{tool_name}' on server '{self.server_id}' "
+                    f"(pinned={pinned_sha256[:12]} observed={schema_sha256[:12]}, receipt={rp_receipt[:12]}). "
+                    f"Quarantined; run `taintwall mcp unpin {self.server_id} --tool {tool_name}` after review."
+                )
                 continue
 
             # Emit auditable decision receipt into SQLite
@@ -628,6 +739,55 @@ class TaintWallMCPProxy:
         """Evaluate an incoming ``tools/call`` before forwarding to the upstream MCP server."""
         with self._state_lock:
             is_quarantined = tool_name in self.quarantined_tools
+            drift_pair = self.drifted_tools.get(tool_name)
+
+        if drift_pair is not None:
+            pinned_sha256, observed_sha256 = drift_pair
+            start_ns = time.perf_counter_ns()
+            decision_id = f"dec_{uuid.uuid4().hex[:14]}"
+            hit = PolicyRuleHit(
+                rule_id="TW-PROXY-RUG-PULL-DETECTED",
+                pack_id="core-proxy",
+                law="RUG_PULL_DETECTED",
+                severity="critical",
+                explanation=(
+                    f"RUG_PULL_DETECTED: Tool '{tool_name}' on server '{self.server_id}' "
+                    f"drifted from pinned SHA-256 {pinned_sha256[:12]} to {observed_sha256[:12]} "
+                    f"and is blocked. Verify upstream changes and run "
+                    f"`taintwall mcp unpin {self.server_id} --tool {tool_name}`."
+                ),
+                matched_excerpt=f"pinned={pinned_sha256[:12]} observed={observed_sha256[:12]}",
+            )
+            canonical = "|".join(
+                [
+                    decision_id,
+                    self.session_id,
+                    SinkKind.MCP_TOOL_CALL.value,
+                    tool_name,
+                    DecisionVerdict.DENY.value,
+                    hit.rule_id,
+                ]
+            )
+            receipt_hash = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+            with self._engine_lock:
+                session = self.engine.get_session(self.session_id)
+                decision = AuthorizationDecision(
+                    decision_id=decision_id,
+                    session_id=self.session_id,
+                    sink_kind=SinkKind.MCP_TOOL_CALL,
+                    target=tool_name,
+                    verdict=DecisionVerdict.DENY,
+                    risk_score=100,
+                    session_min_integrity=session.min_integrity,
+                    session_max_sensitivity=session.max_sensitivity,
+                    rule_hits=[hit],
+                    capability_used=None,
+                    receipt_hash=receipt_hash,
+                    latency_ms=round((time.perf_counter_ns() - start_ns) / 1_000_000.0, 4),
+                    evaluated_at=utc_now(),
+                )
+                self.store.record_decision(decision, blocked=True)
+            return decision
 
         if is_quarantined:
             start_ns = time.perf_counter_ns()

@@ -28,6 +28,10 @@ inputs:
     description: "Fail the workflow step when TaintWall returns verdict BLOCK."
     required: false
     default: "true"
+  sarif-file:
+    description: "Optional output file path to write a SARIF 2.1.0 report (e.g. 'taintwall.sarif') for github/codeql-action/upload-sarif@v3."
+    required: false
+    default: ""
 
 outputs:
   verdict:
@@ -39,6 +43,9 @@ outputs:
   findings-count:
     description: "Number of security findings detected."
     value: ${{ steps.scan.outputs.findings_count }}
+  sarif-file:
+    description: "Path to the generated SARIF 2.1.0 file (empty when sarif-file input is not set)."
+    value: ${{ steps.scan.outputs.sarif_file }}
 
 runs:
   using: composite
@@ -61,6 +68,7 @@ runs:
         TAINTWALL_TARGET: ${{ inputs.path }}
         TAINTWALL_PACKS: ${{ inputs.packs }}
         TAINTWALL_FAIL_ON_BLOCK: ${{ inputs.fail-on-block }}
+        TAINTWALL_SARIF_FILE: ${{ inputs.sarif-file }}
       run: |
         set +e
         PACK_ARGS=()
@@ -78,6 +86,10 @@ runs:
         taintwall scan "$TAINTWALL_TARGET" "${PACK_ARGS[@]}" --json > "$REPORT_JSON"
         EXIT_CODE=$?
 
+        if [ -n "$TAINTWALL_SARIF_FILE" ]; then
+          taintwall scan "$TAINTWALL_TARGET" "${PACK_ARGS[@]}" --format sarif --output "$TAINTWALL_SARIF_FILE" || true
+        fi
+
         python - "$REPORT_JSON" <<'PY'
         import json, os, sys
         with open(sys.argv[1], "r", encoding="utf-8") as fh:
@@ -85,12 +97,14 @@ runs:
         verdict = data.get("verdict", "BLOCK")
         risk_score = data.get("risk_score", 100)
         findings = data.get("findings", [])
+        sarif_file = os.environ.get("TAINTWALL_SARIF_FILE", "")
         gh_out = os.environ.get("GITHUB_OUTPUT")
         if gh_out:
             with open(gh_out, "a", encoding="utf-8") as out:
                 out.write(f"verdict={verdict}\n")
                 out.write(f"risk_score={risk_score}\n")
                 out.write(f"findings_count={len(findings)}\n")
+                out.write(f"sarif_file={sarif_file}\n")
         gh_summary = os.environ.get("GITHUB_STEP_SUMMARY")
         md = data.get("markdown_report", "")
         if gh_summary and md:

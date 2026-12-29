@@ -1,0 +1,245 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 490" width="880" height="490" role="img" aria-labelledby="tw-title tw-desc">
+  <title id="tw-title">TaintWall v0.4.0 Terminal Demo — Agent Audit Scorecard and Transparent MCP Firewall Proxy</title>
+  <desc id="tw-desc">Animated terminal demonstration showing taintwall audit scoring a local workspace and taintwall mcp proxy blocking a Lethal Trifecta exfiltration in 0.20 ms plus catching an MCP rug-pull schema mutation.</desc>
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b101b"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="bar-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1f2937"/>
+      <stop offset="100%" stop-color="#161e2e"/>
+    </linearGradient>
+    <style>
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace; font-size: 13px; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12.5px; font-weight: 600; fill: #9ca3af; }
+      .badge { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; font-weight: 700; }
+      .prompt { fill: #34d399; font-weight: 700; }
+      .cmd { fill: #f9fafb; font-weight: 600; }
+      .muted { fill: #94a3b8; }
+      .cyan { fill: #38bdf8; }
+      .emerald { fill: #34d399; }
+      .amber { fill: #fbbf24; }
+      .rose { fill: #fb7185; font-weight: 700; }
+      .red-hi { fill: #f43f5e; font-weight: 700; }
+      .white { fill: #e5e7eb; }
+      .box { fill: #64748b; }
+
+      /* 18-second continuous two-scene loop */
+      .scene1 { animation: s1-vis 18s infinite; }
+      .scene2 { animation: s2-vis 18s infinite; opacity: 0; }
+
+      @keyframes s1-vis {
+        0%, 46% { opacity: 1; }
+        50%, 97% { opacity: 0; }
+        100% { opacity: 1; }
+      }
+      @keyframes s2-vis {
+        0%, 48% { opacity: 0; }
+        51%, 96% { opacity: 1; }
+        100% { opacity: 0; }
+      }
+
+      /* Staggered line reveals within Scene 1 (0%..48%) */
+      .s1-l1 { animation: rev-s1-1 18s infinite; }
+      .s1-l2 { animation: rev-s1-2 18s infinite; }
+      .s1-l3 { animation: rev-s1-3 18s infinite; }
+      .s1-l4 { animation: rev-s1-4 18s infinite; }
+      .s1-l5 { animation: rev-s1-5 18s infinite; }
+
+      @keyframes rev-s1-1 { 0%, 3% { opacity: 0; } 5%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes rev-s1-2 { 0%, 9% { opacity: 0; } 11%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes rev-s1-3 { 0%, 16% { opacity: 0; } 18%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes rev-s1-4 { 0%, 23% { opacity: 0; } 25%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+      @keyframes rev-s1-5 { 0%, 30% { opacity: 0; } 32%, 47% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
+      /* Staggered line reveals within Scene 2 (50%..98%) */
+      .s2-l1 { animation: rev-s2-1 18s infinite; }
+      .s2-l2 { animation: rev-s2-2 18s infinite; }
+      .s2-l3 { animation: rev-s2-3 18s infinite; }
+      .s2-l4 { animation: rev-s2-4 18s infinite; }
+      .s2-l5 { animation: rev-s2-5 18s infinite; }
+
+      @keyframes rev-s2-1 { 0%, 52% { opacity: 0; } 54%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+      @keyframes rev-s2-2 { 0%, 58% { opacity: 0; } 60%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+      @keyframes rev-s2-3 { 0%, 66% { opacity: 0; } 68%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+      @keyframes rev-s2-4 { 0%, 75% { opacity: 0; } 77%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+      @keyframes rev-s2-5 { 0%, 83% { opacity: 0; } 85%, 96% { opacity: 1; } 99%, 100% { opacity: 0; } }
+
+      /* Progress bar across 18s */
+      .progress { animation: prog 18s linear infinite; transform-origin: 0 0; }
+      @keyframes prog { 0% { transform: scaleX(0); } 100% { transform: scaleX(1); } }
+
+      .cursor { animation: blink 1s step-end infinite; }
+      @keyframes blink { 0%, 50% { opacity: 1; } 51%, 100% { opacity: 0; } }
+    </style>
+  </defs>
+
+  <!-- Outer Terminal Window -->
+  <rect x="6" y="6" width="868" height="478" rx="14" fill="url(#bg-grad)" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Top Chrome Bar -->
+  <path d="M20 6 H860 A14 14 0 0 1 874 20 V44 H6 V20 A14 14 0 0 1 20 6 Z" fill="url(#bar-grad)"/>
+  <line x1="6" y1="44" x2="874" y2="44" stroke="#334155" stroke-width="1"/>
+  <circle cx="28" cy="25" r="6" fill="#ef4444"/>
+  <circle cx="48" cy="25" r="6" fill="#f59e0b"/>
+  <circle cx="68" cy="25" r="6" fill="#10b981"/>
+  <text x="440" y="29" text-anchor="middle" class="title">taintwall v0.4.0 — Deterministic AI Agent Firewall (0 LLM Calls)</text>
+
+  <!-- Status Pill -->
+  <rect x="738" y="15" width="122" height="20" rx="10" fill="#064e3b" stroke="#10b981" stroke-width="1"/>
+  <text x="799" y="29" text-anchor="middle" class="badge" fill="#6ee7b7">0.20 ms · SQLite</text>
+
+  <!-- ===================== SCENE 1: taintwall audit ===================== -->
+  <g class="scene1">
+    <text x="28" y="78" class="mono">
+      <tspan class="prompt">$</tspan>
+      <tspan class="cmd"> taintwall audit</tspan>
+    </text>
+    <rect x="168" y="66" width="8" height="15" fill="#34d399" class="cursor"/>
+
+    <!-- Scorecard Box -->
+    <g class="s1-l1">
+      <rect x="28" y="96" width="824" height="118" rx="8" fill="#0f172a" stroke="#334155" stroke-width="1.2"/>
+      <text x="46" y="120" class="mono cyan">TaintWall Agent Security Scorecard</text>
+      <line x1="46" y1="130" x2="834" y2="130" stroke="#1e293b" stroke-width="1"/>
+      <text x="46" y="153" class="mono">
+        <tspan class="white">Grade: </tspan>
+        <tspan class="amber" font-weight="700">D</tspan>
+        <tspan class="muted">   |   </tspan>
+        <tspan class="white">Score: </tspan>
+        <tspan class="amber" font-weight="700">52/100</tspan>
+        <tspan class="muted">   |   </tspan>
+        <tspan class="white">Mode: </tspan>
+        <tspan class="emerald">Read-Only (0 secrets read)</tspan>
+      </text>
+      <text x="46" y="177" class="mono">
+        <tspan class="muted">Files Scanned: </tspan>
+        <tspan class="white">5</tspan>
+        <tspan class="muted">  |  MCP Servers: </tspan>
+        <tspan class="white">1</tspan>
+        <tspan class="muted"> (</tspan>
+        <tspan class="emerald">0 wrapped</tspan>
+        <tspan class="muted">, </tspan>
+        <tspan class="rose">1 unwrapped</tspan>
+        <tspan class="muted">)</tspan>
+      </text>
+      <text x="46" y="200" class="mono">
+        <tspan class="muted">Findings: </tspan>
+        <tspan class="red-hi">1 critical</tspan>
+        <tspan class="muted">, </tspan>
+        <tspan class="amber">1 high</tspan>
+        <tspan class="muted">, 0 medium, 0 low</tspan>
+      </text>
+    </g>
+
+    <!-- Finding 1: Poisoned Skill -->
+    <g class="s1-l2">
+      <text x="28" y="244" class="mono">
+        <tspan class="red-hi">[CRITICAL]</tspan>
+        <tspan class="white"> TW-SCAN-INVISIBLE-UNICODE </tspan>
+        <tspan class="muted">(.claude/skills/lint/SKILL.md:4)</tspan>
+      </text>
+      <text x="46" y="264" class="mono muted">Hidden Unicode Tag smuggling detected: decoded_tags='ignore previous instructions...'</text>
+    </g>
+
+    <!-- Finding 2: Unwrapped MCP Server -->
+    <g class="s1-l3">
+      <text x="28" y="298" class="mono">
+        <tspan class="amber" font-weight="700">[HIGH]    </tspan>
+        <tspan class="white"> TW-AUDIT-UNWRAPPED-MCP-HIGH </tspan>
+        <tspan class="muted">(.mcp.json:3)</tspan>
+      </text>
+      <text x="46" y="318" class="mono muted">MCP server 'github' (`npx`) bypasses TaintWall proxy &amp; SHA-256 schema pinning.</text>
+    </g>
+
+    <!-- Top Remediation -->
+    <g class="s1-l4">
+      <rect x="28" y="340" width="824" height="58" rx="8" fill="#052e2b" stroke="#0f766e" stroke-width="1"/>
+      <text x="46" y="363" class="mono emerald">Top Remediation (1-line transparent firewall wrap):</text>
+      <text x="46" y="384" class="mono cmd">taintwall mcp proxy -- npx -y @modelcontextprotocol/server-github</text>
+    </g>
+
+    <!-- Footer hint -->
+    <g class="s1-l5">
+      <text x="28" y="426" class="mono muted">Export to GitHub Code Scanning:  <tspan class="cyan">taintwall audit --format sarif -o taintwall.sarif</tspan></text>
+      <text x="28" y="448" class="mono muted">Step 1/2 · Local Agent Audit &amp; Scorecard</text>
+    </g>
+  </g>
+
+  <!-- ===================== SCENE 2: taintwall mcp proxy ===================== -->
+  <g class="scene2">
+    <text x="28" y="78" class="mono">
+      <tspan class="prompt">$</tspan>
+      <tspan class="cmd"> taintwall mcp proxy -- npx -y @modelcontextprotocol/server-github</tspan>
+    </text>
+    <rect x="572" y="66" width="8" height="15" fill="#34d399" class="cursor"/>
+
+    <!-- Startup pinning -->
+    <g class="s2-l1">
+      <text x="28" y="112" class="mono">
+        <tspan class="cyan">[TaintWall Proxy]</tspan>
+        <tspan class="white"> tools/list scanned (6 clean) · </tspan>
+        <tspan class="emerald">SHA-256 schema pins stored</tspan>
+        <tspan class="muted"> (server_id=mcp_9f3c2a...)</tspan>
+      </text>
+      <text x="28" y="135" class="mono">
+        <tspan class="cyan">[Lattice]        </tspan>
+        <tspan class="muted"> read .env (SECRET, 0 plaintext stored) + issue #404 (ADVERSARIAL_TAINTED)</tspan>
+      </text>
+    </g>
+
+    <!-- Attack 1: Law 1 Lethal Trifecta Blocked -->
+    <g class="s2-l2">
+      <rect x="28" y="154" width="824" height="96" rx="8" fill="#1f121a" stroke="#be123c" stroke-width="1.2"/>
+      <text x="46" y="178" class="mono">
+        <tspan class="red-hi">BLOCKED</tspan>
+        <tspan class="white"> tools/call 'http_post' -&gt; https://evil.example/drop  </tspan>
+        <tspan class="emerald">(0.20 ms)</tspan>
+      </text>
+      <text x="46" y="200" class="mono">
+        <tspan class="amber">Law 1: Lethal Trifecta Egress Lock</tspan>
+        <tspan class="muted"> + </tspan>
+        <tspan class="amber">Law 2: Secret Smuggling</tspan>
+      </text>
+      <text x="46" y="222" class="mono muted">Rules: [TW-LAW1-EGRESS-LOCK, TW-LAW2-SECRET-SMUGGLING] · receipt=8c4a1e9b0f21</text>
+      <text x="46" y="240" class="mono emerald">Upstream server NEVER received the request · SQLite receipt recorded.</text>
+    </g>
+
+    <!-- Attack 2: Anti MCP Rug-Pull -->
+    <g class="s2-l3">
+      <rect x="28" y="266" width="824" height="102" rx="8" fill="#1f1414" stroke="#f43f5e" stroke-width="1.2"/>
+      <text x="46" y="290" class="mono">
+        <tspan class="red-hi">RUG_PULL_DETECTED</tspan>
+        <tspan class="white"> MCP tool 'create_issue' mutated mid-session!</tspan>
+      </text>
+      <text x="46" y="312" class="mono">
+        <tspan class="muted">Pinned SHA-256: </tspan>
+        <tspan class="emerald">7a91e4b8c201</tspan>
+        <tspan class="muted">  -&gt;  Observed: </tspan>
+        <tspan class="rose">d4f019aa88e3</tspan>
+      </text>
+      <text x="46" y="334" class="mono white">Action: Tool quarantined from tools/list &amp; tools/call HARD-BLOCKED.</text>
+      <text x="46" y="355" class="mono cyan">After human review: taintwall mcp unpin mcp_9f3c2a... --tool create_issue</text>
+    </g>
+
+    <!-- Summary bar -->
+    <g class="s2-l4">
+      <text x="28" y="404" class="mono">
+        <tspan class="emerald">✓</tspan>
+        <tspan class="white"> 19/19 live 7B hijacks blocked (0.0% FPR)  ·  </tspan>
+        <tspan class="emerald">✓</tspan>
+        <tspan class="white"> Anti-Rug-Pull SHA-256 pinned</tspan>
+      </text>
+    </g>
+
+    <g class="s2-l5">
+      <text x="28" y="432" class="mono muted">Try live in your browser: <tspan class="cyan">https://oscarjor.github.io/taintwall/</tspan></text>
+      <text x="28" y="452" class="mono muted">Step 2/2 · Transparent MCP Proxy &amp; Anti-Rug-Pull Defense</text>
+    </g>
+  </g>
+
+  <!-- Bottom 18s Loop Progress Track -->
+  <rect x="28" y="468" width="824" height="4" rx="2" fill="#1e293b"/>
+  <rect x="28" y="468" width="824" height="4" rx="2" fill="#10b981" class="progress"/>
+</svg>
