@@ -12,10 +12,12 @@ def test_pyproject_metadata_and_lightweight_dependencies() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
     assert project["name"] == "taintwall"
-    assert project["version"] == "0.1.0"
+    assert project["version"] == "0.2.0"
     assert project["requires-python"] == ">=3.11"
     # Strictly lightweight: only pydantic + stdlib
     assert project["dependencies"] == ["pydantic>=2.6,<3.0"]
+    assert "mlx" in project["optional-dependencies"]
+    assert any(dep.startswith("mlx") for dep in project["optional-dependencies"]["mlx"])
     assert project["scripts"]["taintwall"] == "taintwall.cli:main"
     assert project["urls"]["Repository"] == "https://github.com/oscarjor/taintwall"
 

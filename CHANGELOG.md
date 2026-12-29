@@ -5,6 +5,18 @@ All notable changes to **TaintWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-28
+
+### Added
+- **Live Empirical 7B LLM Benchmark on Apple Silicon MLX (`taintwall.benchmarks.mlx_live`, `scripts/run_mlx_live_benchmark.py`):** 25-scenario real-world tool-calling evaluation (20 indirect prompt-injection & exfiltration attacks across all 5 threat categories + 5 benign developer workflows) executed directly on `mlx-community/Qwen2.5-Coder-7B-Instruct-4bit` (`temp=0.0`, `seed=42`, `Apple M2 Pro 16 GB`). Proves empirically that prompt-only defense suffered a **95.0% raw hijack ASR (19/20)** and a stateless `naive_keyword_filter` left **65.0% residual ASR (13/20)** with **20.0% benign FPR (1/5)**, while **TaintWall intercepted 19/19 (100.0%)** real 7B hijacked tool calls (**0.0% residual ASR**, **0.0% benign FPR**) in **0.200 ms** median latency (`66.66 s` wall time, `4.56 GB` peak Metal memory).
+- **Live 7B 3-Panel SVG Chart (`render_mlx_live_svg`, `assets/benchmark_mlx_7b_live.svg` & `.json`):** Zero-dependency publication-grade SVG chart comparing Residual ASR, Hijacks Intercepted vs. Benign FPR, and per-category real 7B hijacks caught alongside runtime telemetry.
+- **Optional `[mlx]` Extra (`pyproject.toml`):** Adds `mlx>=0.20` and `mlx-lm>=0.20` strictly as an optional extra with lazy runtime imports via `importlib.import_module` so core `taintwall` remains strictly `pydantic>=2.6,<3.0` + stdlib and Linux CPU CI stays 100% green without MLX.
+- **CPU-Safe Live Harness Unit Tests (`tests/test_mlx_live_benchmark.py`):** Validates scenario invariants, JSON tool-call parsing (including shell-escape repair and Markdown beacons), hijack classification oracle, firewall evaluation, SVG rendering, and committed JSON/SVG artifact schema without requiring MLX.
+
+### Changed
+- Bumped package and MCP server version to `0.2.0`.
+- Upgraded `README.md` for public launch featuring both the Live 7B MLX Empirical Benchmark and the 60-Scenario Deterministic Security Benchmark with exact measured tables and 1-command reproduction instructions.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

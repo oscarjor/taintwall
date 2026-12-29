@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "taintwall"
-version = "0.1.0"
+version = "0.2.0"
 description = "Deterministic Information-Flow Taint-Tracking Firewall & Skill/MCP Poisoning Scanner for AI Agents"
 readme = "README.md"
 license = { text = "MIT" }
@@ -44,6 +44,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+mlx = [
+    "mlx>=0.20",
+    "mlx-lm>=0.20",
+]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
@@ -86,7 +90,7 @@ include = [
 [tool.ruff]
 target-version = "py311"
 line-length = 100
-src = ["src", "tests"]
+src = ["src", "tests", "scripts"]
 
 [tool.ruff.lint]
 select = [
