@@ -66,6 +66,20 @@ class SecretFingerprint(BaseModel):
     sha256: str
     preview_redacted: str
     encoded_hashes: list[str] = Field(default_factory=list)
+    chunk_hashes: list[str] = Field(default_factory=list)
+
+
+class StagedFileRecord(BaseModel):
+    """A workspace file tracked as STAGED_SECRET after secret/tainted write."""
+
+    normalized_path: str
+    raw_path: str
+    origin_session_id: str
+    label: str = "STAGED_SECRET"
+    min_integrity: TrustLevel
+    max_sensitivity: SensitivityLevel
+    fingerprint_ids: list[str] = Field(default_factory=list)
+    staged_at: datetime = Field(default_factory=utc_now)
 
 
 class TaintSource(BaseModel):

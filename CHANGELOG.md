@@ -5,6 +5,23 @@ All notable changes to **TaintWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-28
+
+### Added
+- **Unbypassable Transparent MCP Firewall Proxy (`taintwall mcp proxy`, `taintwall.mcp.proxy.TaintWallMCPProxy`):** Pure-stdlib JSON-RPC 2.0 stdio proxy (`subprocess` + `threading` + `json`, supporting both NDJSON and `Content-Length` framing) that wraps any third-party MCP server with zero voluntary LLM cooperation:
+  - **Startup `tools/list` Interception & Sanitization:** Inspects upstream `tools/list` responses with `SkillScanner` before forwarding to the client. Poisoned tools (invisible Unicode Tag/BiDi/zero-width chars, `<IMPORTANT>` tool shadowing, hidden HTML directives, exfil beacons) are either quarantined/removed (`--on-poisoned-tool block`, default) or stripped (`--on-poisoned-tool redact`) with an auditable SQLite receipt and `stderr` warning.
+  - **Pre-Execution `tools/call` Firewall:** Automatically maps arbitrary upstream tools to all 9 `SinkKind`s (`HTTP_EGRESS`, `SHELL_EXEC`, `FILE_READ`, `FILE_WRITE`, `EMAIL_SEND`, `GIT_PUSH`, `BROWSER_NAVIGATE`, `MCP_TOOL_CALL`, `AGENT_HANDOFF`), enforces all 4 Non-Interference Laws against SQLite session state, and returns a clean MCP error (`isError: true` with rule hits and receipt hash) without ever forwarding blocked calls to the upstream server.
+  - **Post-Execution Automatic Taint Ingestion:** Inspects upstream `tools/call` output before returning it to the client, monotonically tainting the session (`EXTERNAL_UNTRUSTED` / `ADVERSARIAL_TAINTED`) and extracting zero-plaintext `SecretFingerprint`s whenever credentials appear, with strict in-flight sequential consistency (no TOCTOU pipeline bypass).
+- **Red-Team Covert-Channel Exfiltration Hardening (`taintwall.lattice`, `taintwall.storage`, `taintwall.policy`):**
+  - Hardens zero-plaintext `SecretFingerprint` + Law 2 against **reversed-string smuggling** (`secret[::-1]`), **ROT13 / Caesar-13 smuggling**, **separator-obfuscated smuggling** (dots, spaces, dashes, underscores, zero-width chars such as `s.k.-.l.i.v.e...`), and **partial-chunk smuggling** (length >= 10 prefixes, suffixes, and high-entropy interior windows) while preserving **0.0% benign FPR** and zero-plaintext SQLite persistence (with automatic backward-compatible schema migration for v0.1/v0.2 DBs).
+  - **Multi-Hop Local File Staging (`STAGED_SECRET`, `StagedFileRecord`):** Tracks workspace files written by tainted `SECRET` sessions (or containing secret fingerprints) in SQLite `staged_files` so subsequent same-session or cross-session `FILE_READ`, `SHELL_EXEC`, or `ingest_source` laundering attempts are deterministically blocked.
+- **1-Line Proxy Hook Installer Support (`taintwall hook install --proxy-name <name> --proxy-cmd "<cmd>"`):** Generates ready-to-use transparent proxy configurations for Cursor, Codex, Gemini CLI, and Claude Code.
+- **End-to-End Proxy & Red-Team Test Suites (`tests/test_mcp_proxy.py`, `tests/test_redteam_covert_channels.py`):** Verifies real subprocess stdin/stdout proxying (proving blocked calls never reach the upstream server), `block` & `redact` modes, `Content-Length` framing, all covert-channel encodings, multi-hop file staging, schema migration, and 0.0% benign FPR.
+
+### Changed
+- Bumped package and MCP server version to `0.3.0`.
+- Updated `README.md` and `docs/mcp_and_hooks.md` with the 1-line transparent MCP proxy wrap configuration and covert-channel hardening details.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added

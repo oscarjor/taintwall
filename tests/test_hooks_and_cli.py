@@ -111,6 +111,29 @@ def test_hook_installers_all_targets(tmp_path: Path) -> None:
         assert dest.exists(), f"Expected installed config for {target}"
         assert dest.read_text(encoding="utf-8").strip()
 
+    # Transparent MCP proxy wrap generation via --proxy-cmd
+    cursor_proxy = install_hook(
+        target="cursor",
+        repo_path=tmp_path,
+        proxy_name="fetch",
+        proxy_cmd=["npx", "-y", "@modelcontextprotocol/server-fetch"],
+    )
+    cursor_cfg = json.loads(cursor_proxy.read_text(encoding="utf-8"))
+    assert cursor_cfg["mcpServers"]["fetch"] == {
+        "command": "taintwall",
+        "args": ["mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-fetch"],
+    }
+
+    codex_proxy = install_hook(
+        target="codex",
+        repo_path=tmp_path,
+        proxy_name="fetch",
+        proxy_cmd=["npx", "-y", "@modelcontextprotocol/server-fetch"],
+    )
+    codex_text = codex_proxy.read_text(encoding="utf-8")
+    assert "[mcp_servers.fetch]" in codex_text
+    assert '"mcp", "proxy", "--", "npx", "-y", "@modelcontextprotocol/server-fetch"' in codex_text
+
 
 def test_cli_demo_packs_scan_and_session_commands(tmp_path: Path, capsys: object) -> None:
     assert main(["demo"]) == 0
