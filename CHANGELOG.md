@@ -5,6 +5,26 @@ All notable changes to **TaintWall** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-29
+
+### Added
+- **One-Command Local Agent Security Audit & Scorecard (`taintwall audit`, `taintwall.audit`):** Strictly read-only discovery and security audit across workspace manifests (`.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json`, `.claude/settings.local.json`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md`, and `SKILL.md` directories) and optional user home agent configs (`--include-home` / `--no-home`, hermetic `include_home=False` API default):
+  - Scans all discovered skill/instruction manifests via `SkillScanner`.
+  - Audits MCP `mcpServers` / `mcp_servers` configs for **unwrapped upstream MCP servers** (distinguishing high-risk GitHub/fetch/DB/shell/browser/filesystem servers from medium-risk local tools) with exact copy-paste `taintwall mcp proxy -- ...` remediation commands.
+  - Detects **hardcoded credentials** in MCP `env` maps while never emitting plaintext secret values (masked metadata only).
+  - Computes a deterministic **Security Score (0–100)** and **Grade (`A+`–`F`)** with `--format text|markdown|json|sarif`, `-o/--output`, and CI exit-code control via `--fail-on critical|high|medium|low|none`.
+- **Anti MCP Rug-Pull SHA-256 Schema Pinning (`TaintStore`, `TaintWallMCPProxy`, `taintwall mcp pins|unpin`):**
+  - Backward-compatible SQLite `tool_schema_pins` table (`pin_tool_schema`, `get_tool_schema_pin`, `list_tool_schema_pins`, `unpin_tool_schema`).
+  - `taintwall mcp proxy` deterministically identifies each upstream server (`--server-id` or SHA-256 of argv), automatically pins canonicalized SHA-256 digests (`name`, `description`, `inputSchema`) on first clean `tools/list`, and detects mid-session or cross-restart schema mutations as **`RUG_PULL_DETECTED`**—recording an audit decision in SQLite, quarantining the drifted tool from `tools/list`, and hard-blocking `tools/call` (with `--allow-schema-drift` escape hatch and `taintwall mcp pins` / `taintwall mcp unpin` management commands).
+- **SARIF 2.1.0 Exporter (`taintwall.sarif`) & GitHub Action Integration (`action.yml`):**
+  - Standards-compliant SARIF 2.1.0 output (`$schema`, `version: "2.1.0"`, deduplicated `rules`, severity-to-level mapping, normalized relative POSIX artifact URIs, 1-based line numbers) wired into both `taintwall scan --format sarif` and `taintwall audit --format sarif` with `-o/--output`.
+  - Added optional backwards-compatible `sarif-file` input/output to `action.yml` for direct `github/codeql-action/upload-sarif@v3` Code Scanning uploads.
+- **Animated Hero Terminal SVG (`assets/taintwall_demo.svg`):** Self-contained, pure-CSS `@keyframes` (zero JS) 18-second terminal demo illustrating `taintwall audit` Scorecard remediation and `taintwall mcp proxy` blocking Lethal Trifecta exfiltration (`0.20 ms`) plus `RUG_PULL_DETECTED`.
+
+### Changed
+- Bumped package and MCP server version to `0.4.0` while keeping runtime core dependencies strictly `pydantic>=2.6,<3.0` + Python stdlib.
+- Updated `README.md` and `docs/mcp_and_hooks.md` with the animated hero SVG, Interactive Browser Playground link (`https://oscarjor.github.io/taintwall/`), zero-friction `uvx taintwall audit` quickstart, Anti-Rug-Pull SHA-256 pinning, and SARIF 2.1.0 CI usage.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added

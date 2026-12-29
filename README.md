@@ -3,9 +3,14 @@
 **Deterministic Information-Flow Firewall & Skill/MCP Scanner for AI Agents — Stop the Lethal Trifecta without an LLM judge.**
 
 [![CI](https://github.com/oscarjor/taintwall/actions/workflows/ci.yml/badge.svg)](https://github.com/oscarjor/taintwall/actions/workflows/ci.yml)
+[![Interactive Playground](https://img.shields.io/badge/Interactive%20Playground-Try%20Live-10b981?style=flat&logo=googlechrome&logoColor=white)](https://oscarjor.github.io/taintwall/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Core Dependencies](https://img.shields.io/badge/deps-pydantic%20%2B%20stdlib-emerald.svg)](pyproject.toml)
+
+> **Try TaintWall live in your browser (zero install):** [**Interactive Browser Playground → https://oscarjor.github.io/taintwall/**](https://oscarjor.github.io/taintwall/)
+
+![TaintWall v0.4.0 Animated Terminal Demo — Agent Security Scorecard, Transparent MCP Proxy & Anti-Rug-Pull Pinning](assets/taintwall_demo.svg)
 
 ---
 
@@ -117,10 +122,17 @@ taintwall benchmark run \
 
 ## 60-Second Setup
 
-### Install
+### Zero-Friction Install & Instant Local Audit
+
+Run a read-only **Agent Security Scorecard (`A+`–`F`)** across your workspace and local AI agent configs with zero setup:
 
 ```bash
+# Instant run with uvx (no global install needed)
+uvx taintwall audit
+
+# Or install via pip (PyPI or directly from GitHub)
 pip install taintwall
+# pip install git+https://github.com/oscarjor/taintwall.git
 ```
 
 Run the zero-config end-to-end demo:
@@ -129,7 +141,22 @@ Run the zero-config end-to-end demo:
 taintwall demo
 ```
 
-### 1. Wrap Any MCP Server Behind the Unbypassable Transparent Firewall Proxy (`taintwall mcp proxy`)
+### 1. One-Command Local Agent Security Audit & Scorecard (`taintwall audit`)
+
+`taintwall audit` performs a **strictly read-only** audit of workspace & home agent manifests (`.mcp.json`, `.cursor/mcp.json`, `.claude/settings.json`, `~/.claude.json`, `~/.codex/config.toml`, `~/.gemini/settings.json`) and skill/instruction files (`SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md`)—never reading `.env`, `~/.ssh/*`, or secret files:
+
+```bash
+taintwall audit                                  # Terminal Agent Security Scorecard (A+..F)
+taintwall audit --no-home --format markdown      # Workspace-only Markdown summary for PRs/Slack
+taintwall audit --format sarif -o taintwall.sarif --fail-on high
+```
+
+- Detects **poisoned skills & hidden instructions** via `SkillScanner`.
+- Flags **unwrapped MCP servers** not routed through `taintwall mcp proxy` (`high` for GitHub/DB/fetch/shell/browser/filesystem servers, `medium` for local tools) with exact copy-paste remediation commands.
+- Flags **hardcoded credentials** inside MCP `env` maps while **never printing secret values** (masked metadata only).
+- Computes a deterministic **Security Score (0–100)** and **Grade (`A+`–`F`)** with `--fail-on critical|high|medium|low|none`.
+
+### 2. Wrap Any MCP Server Behind the Unbypassable Transparent Firewall Proxy + Anti-Rug-Pull SHA-256 Pinning (`taintwall mcp proxy`)
 
 Sit TaintWall directly between **Claude Code**, **Cursor**, **Codex**, **Gemini CLI**, or **Orca** and **any** third-party stdio MCP server in one line—the LLM never has to voluntarily invoke TaintWall:
 
@@ -145,6 +172,11 @@ Sit TaintWall directly between **Claude Code**, **Cursor**, **Codex**, **Gemini 
 ```
 
 - **Startup `tools/list` sanitization:** Strips (`--on-poisoned-tool block`, default) or redacts (`--on-poisoned-tool redact`) poisoned tool descriptions containing invisible Unicode Tag/BiDi/zero-width chars, `<IMPORTANT>` tool shadowing, or hidden HTML directives before the client ever sees them.
+- **Anti MCP Rug-Pull SHA-256 Schema Pinning:** Automatically pins the canonical SHA-256 digest of every clean upstream tool (`name`, `description`, `inputSchema`) in SQLite (`tool_schema_pins`). If an upstream server silently mutates a tool's description or schema mid-session or across restarts, TaintWall logs a **`RUG_PULL_DETECTED`** audit event, strips/quarantines the mutated tool from `tools/list`, and **hard-blocks any `tools/call`** to it (unless `--allow-schema-drift` is explicitly set):
+  ```bash
+  taintwall mcp pins                                 # List pinned MCP tool schemas
+  taintwall mcp unpin <server_id> --tool <tool_name> # Re-trust after human review of an upgrade
+  ```
 - **Pre-execution `tools/call` enforcement:** Maps upstream tools to `SinkKind` automatically and blocks violating calls with a clean MCP `isError: true` receipt **without ever forwarding them to the upstream server**.
 - **Post-execution automatic taint ingestion:** Automatically taints the SQLite session (`EXTERNAL_UNTRUSTED` / `ADVERSARIAL_TAINTED`) and extracts zero-plaintext `SecretFingerprint`s from upstream tool responses before returning them to the client.
 
@@ -154,16 +186,17 @@ Or auto-generate a proxy-wrapped config with `taintwall hook install`:
 taintwall hook install --target cursor --proxy-name fetch --proxy-cmd "npx -y @modelcontextprotocol/server-fetch"
 ```
 
-### 2. Audit Skills, Prompts & MCP Schemas Before Installation
+### 3. Audit Skills, Prompts & MCP Schemas + SARIF 2.1.0 Export
 
 Scan `SKILL.md`, `CLAUDE.md`, `AGENTS.md`, `.cursorrules`, or MCP `tools/list` JSON schemas for hidden HTML/XML directives, invisible Unicode Tag/BiDi/zero-width smuggling, cross-tool shadowing, and Markdown image beacons:
 
 ```bash
 taintwall scan ./skills/
 taintwall scan ./mcp_tools.json --markdown
+taintwall scan ./skills/ --format sarif -o taintwall.sarif
 ```
 
-### 3. Guard Claude Code (`PreToolUse` + `PostToolUse`)
+### 4. Guard Claude Code (`PreToolUse` + `PostToolUse`)
 
 Install native hooks into `.claude/settings.json` in one command:
 
@@ -184,7 +217,7 @@ taintwall hook install --target git-pre-commit  # .git/hooks/pre-commit (--scan-
 taintwall hook install --target github-action   # .github/workflows/taintwall-scan.yml
 ```
 
-### 4. Run the Zero-Dependency MCP Stdio Server (`taintwall mcp serve`)
+### 5. Run the Zero-Dependency MCP Stdio Server (`taintwall mcp serve`)
 
 ```bash
 taintwall mcp serve --db .taintwall/taintwall.db --session default --workspace .
@@ -192,13 +225,19 @@ taintwall mcp serve --db .taintwall/taintwall.db --session default --workspace .
 
 Exposes **6 MCP tools** (`taintwall_ingest_source`, `taintwall_authorize_action`, `taintwall_scan_skill`, `taintwall_mint_capability`, `taintwall_session_status`, `taintwall_audit_handoff`) and **2 MCP resources** (`taintwall://session/state`, `taintwall://audit/summary`) with full SQLite restart persistence. See [docs/mcp_and_hooks.md](docs/mcp_and_hooks.md) for complete schemas.
 
-### 5. Add TaintWall to Any Repository CI in 6 Lines (`action.yml`)
+### 6. Add TaintWall + SARIF Code Scanning to Any Repository CI (`action.yml`)
 
 ```yaml
 - uses: oscarjor/taintwall@main
   with:
     path: "./skills"
     fail-on-block: "true"
+    sarif-file: "taintwall.sarif"
+
+- uses: github/codeql-action/upload-sarif@v3
+  if: always()
+  with:
+    sarif_file: "taintwall.sarif"
 ```
 
 ---

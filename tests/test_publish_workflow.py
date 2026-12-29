@@ -12,7 +12,7 @@ def test_pyproject_metadata_and_lightweight_dependencies() -> None:
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     project = data["project"]
     assert project["name"] == "taintwall"
-    assert project["version"] == "0.3.0"
+    assert project["version"] == "0.4.0"
     assert project["requires-python"] == ">=3.11"
     # Strictly lightweight: only pydantic + stdlib
     assert project["dependencies"] == ["pydantic>=2.6,<3.0"]
@@ -40,3 +40,5 @@ def test_github_workflows_and_composite_action() -> None:
     assert "using: composite" in action_text
     assert "taintwall scan" in action_text
     assert "verdict" in action_text
+    assert "sarif-file" in action_text
+    assert "--format sarif" in action_text

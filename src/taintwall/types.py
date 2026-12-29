@@ -191,6 +191,65 @@ class SkillScanReport(BaseModel):
     markdown_report: str
 
 
+AuditGrade = Literal["A+", "A", "B", "C", "D", "F"]
+
+
+class ToolSchemaPin(BaseModel):
+    """SHA-256 schema pin recorded for an upstream MCP server tool to prevent rug-pulls."""
+
+    server_id: str
+    tool_name: str
+    schema_sha256: str
+    pinned_at: float
+    last_seen_at: float
+
+
+class AuditFinding(BaseModel):
+    """A single security finding emitted by `taintwall audit`."""
+
+    rule_id: str
+    pack_id: str
+    severity: Severity
+    category: str
+    file_path: str
+    line_number: int = Field(default=1, ge=1)
+    explanation: str
+    remediation: str = ""
+    matched_excerpt: str = ""
+
+
+class DiscoveredMCPServer(BaseModel):
+    """Metadata about an MCP server entry discovered in a local agent configuration."""
+
+    name: str
+    source_file: str
+    line_number: int = Field(default=1, ge=1)
+    command: str = ""
+    args: list[str] = Field(default_factory=list)
+    url: str = ""
+    wrapped: bool = False
+    is_taintwall_native: bool = False
+    risk_level: Literal["low", "medium", "high"] = "medium"
+    remediation: str = ""
+
+
+class AuditReport(BaseModel):
+    """Complete scorecard and findings report produced by `taintwall audit`."""
+
+    root: str
+    include_home: bool = False
+    score: int = Field(ge=0, le=100)
+    grade: AuditGrade
+    scanned_files: list[str] = Field(default_factory=list)
+    discovered_mcp_configs: list[str] = Field(default_factory=list)
+    mcp_servers: list[DiscoveredMCPServer] = Field(default_factory=list)
+    findings: list[AuditFinding] = Field(default_factory=list)
+    severity_counts: dict[Severity, int] = Field(default_factory=dict)
+    top_remediation: str = ""
+    report_hash: str
+    generated_at: datetime = Field(default_factory=utc_now)
+
+
 PatternScope = Literal["scanner", "policy", "handoff"]
 
 
